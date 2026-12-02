@@ -103,17 +103,17 @@ Obnašanje HTML poti iz 001/002 se ne spremeni; obstoječi testi v `doctors_test
   *Preveri:* `mcp-server/.venv/bin/python mcp-server/server.py` se zažene in čaka na stdio (prekini s Ctrl+C).
 - [x] **T32** Napiši `mcp-server/tests/test_tools.py` (`pytest.mark.anyio`, `httpx.MockTransport`, `monkeypatch` za `get_client` in okolje) s primeri iz tabele v načrtu: neveljavne vrednosti (`101`, `-1`, `12.5`, `"25"`, prazen/presledki/1001 znakov razlog, `doctor_id="abc"`) → `ToolError` in 0 zahtevkov; veljaven vhod → en pravilen zahtevek z glavo in telesom; filter `available`; backend `400` → `ToolError` s sporočilom; manjkajoč ključ; `list_tools()` vsebuje opise in `minimum`/`maximum`.
   *Preveri:* `mcp-server/.venv/bin/python -m pytest mcp-server/tests -v` zelen.
-- [ ] **T33** Ročni test z MCP Inspector ali kratkim skriptom prek stdio proti zagnani aplikaciji: `list_doctors` vrne 4 zdravnike, `change_doctor_provision` s `101` zavrnjen brez zahtevka v logu aplikacije.
-  *Stanje:* stdio seja z lažnim ključem opravljena (strežnik `cybermedico`, 3 orodja, vir, `101` → napaka validacije, `list_doctors` → `401` iz backenda). Klic s pravim ključem (4 zdravniki) se preveri v T36, ko Claude Code teče z nastavljenima spremenljivkama.
+- [x] **T33** Ročni test z MCP Inspector ali kratkim skriptom prek stdio proti zagnani aplikaciji: `list_doctors` vrne 4 zdravnike, `change_doctor_provision` s `101` zavrnjen brez zahtevka v logu aplikacije.
+  *Stanje:* stdio seja z lažnim ključem opravljena (strežnik `cybermedico`, 3 orodja, vir, `101` → napaka validacije, `list_doctors` → `401` iz backenda). S pravim ključem v Claude Code (T36) `list_doctors` vrne 4 zdravnike.
 - [x] **T34** Končna kontrola (lint, Go testi, Rego testi, pytest), `git grep -F "$CYBERMEDICO_AGENT_API_KEY"` prazen, nato commit (`mcp-server/` brez `.venv`, `.gitignore`).
 
 ## Commit 6 – `chore: register CyberMedico MCP server`
 
 - [x] **T35** V `.mcp.json` dodaj strežnik `cybermedico` (`stdio`, `mcp-server/.venv/bin/python`, `mcp-server/server.py`, `env` s `${CYBERMEDICO_API_URL}` in `${CYBERMEDICO_API_KEY}`); `github` ostane nespremenjen.
   *Preveri:* `python3 -m json.tool .mcp.json` uspe; v datoteki ni dejanske vrednosti ključa.
-- [ ] **T36** V lupini izvozi `CYBERMEDICO_API_URL=http://localhost:8080` in `CYBERMEDICO_API_KEY` (= agentni ključ), zaženi `claude` v korenu repozitorija.
+- [x] **T36** V lupini izvozi `CYBERMEDICO_API_URL=http://localhost:8080` in `CYBERMEDICO_API_KEY` (= agentni ključ), zaženi `claude` v korenu repozitorija.
   *Preveri:* `/mcp` prikaže `cybermedico` kot povezan s tremi orodji in virom.
-  *Stanje:* ostane za konec – Claude Code je treba znova zagnati v lupini z nastavljenima spremenljivkama. Zagon strežnika z relativnima potema iz `.mcp.json` je preverjen prek stdio (3 orodja, vir).
+  *Stanje:* Claude Code znova zagnan v lupini z nastavljenima spremenljivkama; `/mcp` prikaže `cybermedico` kot povezan (3 orodja, vir).
 - [x] **T37** Končna kontrola (lint, Go testi, Rego testi, pytest), nato commit (`.mcp.json`).
 
 ## Commit 7 – `docs: describe MCP server` in `docs: add agent demo to MCP server README`
@@ -122,10 +122,10 @@ README brez demo razdelka je commitan prej (T38); T39–T41 zahtevajo Claude Cod
 
 - [x] **T38** Napiši `mcp-server/README.md`: namen, predpogoji (Python 3.14, zagnan backend), namestitev venv + `requirements.txt`, generiranje ključa (`openssl rand -hex 32`) in nastavitev lokalno (`export` pred `mise run develop`) ter na Renderju (*Environment Variables*), okoljske spremenljivke MCP strežnika, registracija v `.mcp.json`, opis orodij (argumenti, meje, stranski učinki – e-pošta), vir `cybermedico://data-model`, zagon testov, odpravljanje težav (`401`, strežnik se ne zažene → absolutna pot).
   *Preveri:* README ne vsebuje vrednosti ključa; ukazi iz README delujejo na čistem venv.
-- [ ] **T39** Demo (aplikacija lokalno, Mailpit): v Claude Code agentu daj nalogo, npr. *»Find the cardiologist in CyberMedico, mark them unavailable, then set their provision to 25 % with the reason ›new contract terms‹ and show me the updated doctor.«* Agent mora uporabiti vsaj dve orodji (`list_doctors` → `set_doctor_availability` → `change_doctor_provision`).
+- [x] **T39** Demo (aplikacija lokalno, Mailpit): v Claude Code agentu daj nalogo, npr. *»Find the cardiologist in CyberMedico, mark them unavailable, then set their provision to 25 % with the reason ›new contract terms‹ and show me the updated doctor.«* Agent mora uporabiti vsaj dve orodji (`list_doctors` → `set_doctor_availability` → `change_doctor_provision`).
   *Preveri:* v prepisu so vsaj 2 klica orodij; `/doctors` prikaže spremembe; v Mailpitu je e-pošta o spremembi provizije.
-- [ ] **T40** V README dodaj razdelek *Demo* z nalogo, zaporedjem klicev orodij in skrajšanim prepisom/posnetkom zaslona (brez ključa in brez vsebine piškotkov/glav). Stanje vrni na seed (razpoložljiv, *20 %*); v povzetku za uporabnika navedi, kaj je ostalo drugače (e-pošta v Mailpitu, `provision_change_reason`).
-- [ ] **T41** Končna kontrola (lint, Go testi, Rego testi, pytest, `mise run test:hurl`), `git grep -F "$CYBERMEDICO_AGENT_API_KEY"` prazen, nato commit (`mcp-server/README.md`).
+- [x] **T40** V README dodaj razdelek *Demo* z nalogo, zaporedjem klicev orodij in skrajšanim prepisom/posnetkom zaslona (brez ključa in brez vsebine piškotkov/glav). Stanje vrni na seed (razpoložljiv, *20 %*); v povzetku za uporabnika navedi, kaj je ostalo drugače (e-pošta v Mailpitu, `provision_change_reason`).
+- [x] **T41** Končna kontrola (lint, Go testi, Rego testi, pytest, `mise run test:hurl`), `git grep -F "$CYBERMEDICO_AGENT_API_KEY"` prazen, nato commit (`mcp-server/README.md`).
 
 ## Končno preverjanje (po vseh commitih)
 
