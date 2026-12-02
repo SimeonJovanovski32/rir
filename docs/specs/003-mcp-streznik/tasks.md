@@ -25,15 +25,15 @@ export CYBERMEDICO_AGENT_API_KEY="$(openssl rand -hex 32)"
 
 ## Commit 1 – `feat: add agent role policy`
 
-- [ ] **T1** Ustvari `authorization/policies_test/agent_test.rego`: lokalni `agent := {"UserID": "", "Role": "agent"}`, seznam treh agentnih operacij, `test_agent_uses_agent_operations` (`every` → dovoljeno).
+- [x] **T1** Ustvari `authorization/policies_test/agent_test.rego`: lokalni `agent := {"UserID": "", "Role": "agent"}`, seznam treh agentnih operacij, `test_agent_uses_agent_operations` (`every` → dovoljeno).
   *Preveri:* `mise run test:policies` – test pade (pravila še ni).
-- [ ] **T2** Ustvari `authorization/policies/agent.rego` z `agent_operations` (`agent_list_doctors`, `agent_set_doctor_availability`, `agent_change_doctor_provision`) in `allow`, ko je `input.caller.Role == "agent"`.
+- [x] **T2** Ustvari `authorization/policies/agent.rego` z `agent_operations` (`agent_list_doctors`, `agent_set_doctor_availability`, `agent_change_doctor_provision`) in `allow`, ko je `input.caller.Role == "agent"`.
   *Preveri:* `mise run test:policies` – T1 zelen.
-- [ ] **T3** Dodaj `test_admin_cannot_use_agent_operations`, `test_doctor_cannot_use_agent_operations`, `test_anonymous_cannot_use_agent_operations`.
+- [x] **T3** Dodaj `test_admin_cannot_use_agent_operations`, `test_doctor_cannot_use_agent_operations`, `test_anonymous_cannot_use_agent_operations`.
   *Preveri:* `mise run test:policies` zelen.
-- [ ] **T4** Dodaj `test_agent_cannot_use_admin_pages`: `doctors_form`, `change_provision`, `change_doctor_availability`, `view_dashboard`, `access_riverui` zavrnjeni za `agent`.
+- [x] **T4** Dodaj `test_agent_cannot_use_admin_pages`: `doctors_form`, `change_provision`, `change_doctor_availability`, `view_dashboard`, `access_riverui` zavrnjeni za `agent`.
   *Preveri:* `mise run test:policies` zelen; `mise exec -- opa check authorization/policies authorization/policies_test` brez napak.
-- [ ] **T5** Končna kontrola (lint, Go testi, Rego testi), nato commit (`agent.rego`, `agent_test.rego`).
+- [x] **T5** Končna kontrola (lint, Go testi, Rego testi), nato commit (`agent.rego`, `agent_test.rego`).
 
 ## Commit 2 – `refactor: extract doctor list, availability and provision helpers`
 
