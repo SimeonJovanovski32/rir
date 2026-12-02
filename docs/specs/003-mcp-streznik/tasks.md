@@ -116,9 +116,11 @@ Obnašanje HTML poti iz 001/002 se ne spremeni; obstoječi testi v `doctors_test
   *Stanje:* ostane za konec – Claude Code je treba znova zagnati v lupini z nastavljenima spremenljivkama. Zagon strežnika z relativnima potema iz `.mcp.json` je preverjen prek stdio (3 orodja, vir).
 - [x] **T37** Končna kontrola (lint, Go testi, Rego testi, pytest), nato commit (`.mcp.json`).
 
-## Commit 7 – `docs: describe MCP server and agent demo`
+## Commit 7 – `docs: describe MCP server` in `docs: add agent demo to MCP server README`
 
-- [ ] **T38** Napiši `mcp-server/README.md`: namen, predpogoji (Python 3.14, zagnan backend), namestitev venv + `requirements.txt`, generiranje ključa (`openssl rand -hex 32`) in nastavitev lokalno (`export` pred `mise run develop`) ter na Renderju (*Environment Variables*), okoljske spremenljivke MCP strežnika, registracija v `.mcp.json`, opis orodij (argumenti, meje, stranski učinki – e-pošta), vir `cybermedico://data-model`, zagon testov, odpravljanje težav (`401`, strežnik se ne zažene → absolutna pot).
+README brez demo razdelka je commitan prej (T38); T39–T41 zahtevajo Claude Code z nastavljenima `CYBERMEDICO_API_URL` in `CYBERMEDICO_API_KEY`, zato gredo v ločen commit `docs: add agent demo to MCP server README`.
+
+- [x] **T38** Napiši `mcp-server/README.md`: namen, predpogoji (Python 3.14, zagnan backend), namestitev venv + `requirements.txt`, generiranje ključa (`openssl rand -hex 32`) in nastavitev lokalno (`export` pred `mise run develop`) ter na Renderju (*Environment Variables*), okoljske spremenljivke MCP strežnika, registracija v `.mcp.json`, opis orodij (argumenti, meje, stranski učinki – e-pošta), vir `cybermedico://data-model`, zagon testov, odpravljanje težav (`401`, strežnik se ne zažene → absolutna pot).
   *Preveri:* README ne vsebuje vrednosti ključa; ukazi iz README delujejo na čistem venv.
 - [ ] **T39** Demo (aplikacija lokalno, Mailpit): v Claude Code agentu daj nalogo, npr. *»Find the cardiologist in CyberMedico, mark them unavailable, then set their provision to 25 % with the reason ›new contract terms‹ and show me the updated doctor.«* Agent mora uporabiti vsaj dve orodji (`list_doctors` → `set_doctor_availability` → `change_doctor_provision`).
   *Preveri:* v prepisu so vsaj 2 klica orodij; `/doctors` prikaže spremembe; v Mailpitu je e-pošta o spremembi provizije.
