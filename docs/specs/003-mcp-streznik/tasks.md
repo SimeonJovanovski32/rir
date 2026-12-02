@@ -129,9 +129,9 @@ README brez demo razdelka je commitan prej (T38); T39–T41 zahtevajo Claude Cod
 
 ## Končno preverjanje (po vseh commitih)
 
-- [ ] **T42** Brez ključa in z napačnim ključem vse tri agentne poti vrnejo `401` JSON.
-- [ ] **T43** Z veljavnim ključem `GET /api/agent/doctors` vrne JSON seznam.
-- [ ] **T44** `provision: 101` → backend `400` JSON; MCP orodje zavrne že pred klicem (pytest + ročno).
-- [ ] **T45** Agent v Claude Code je opravil nalogo z ≥ 2 klicema orodij (T39).
-- [ ] **T46** `git grep -F "$CYBERMEDICO_AGENT_API_KEY"` in `git log -p | grep -F "$CYBERMEDICO_AGENT_API_KEY"` sta prazna; `.venv` ni v gitu.
-- [ ] **T47** HTML poti iz 001/002 delujejo nespremenjeno (`mise run test:hurl`, ročno `/doctors` kot admin); stanje vrnjeno na seed.
+- [x] **T42** Brez ključa in z napačnim ključem vse tri agentne poti vrnejo `401` JSON.
+- [x] **T43** Z veljavnim ključem `GET /api/agent/doctors` vrne JSON seznam.
+- [x] **T44** `provision: 101` → backend `400` JSON; MCP orodje zavrne že pred klicem (pytest + ročno).
+- [x] **T45** Agent v Claude Code je opravil nalogo z ≥ 2 klicema orodij (T39).
+- [x] **T46** `git grep -F "$CYBERMEDICO_AGENT_API_KEY"` in `git log -p | grep -F "$CYBERMEDICO_AGENT_API_KEY"` sta prazna; `.venv` ni v gitu.
+- [x] **T47** HTML poti iz 001/002 delujejo nespremenjeno (`mise run test:hurl`, ročno `/doctors` kot admin); stanje vrnjeno na seed.
