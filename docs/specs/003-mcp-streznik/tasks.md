@@ -85,11 +85,11 @@ Obnašanje HTML poti iz 001/002 se ne spremeni; obstoječi testi v `doctors_test
 
 ## Commit 4 – `test: cover agent API key in hurl`
 
-- [ ] **T25** Ustvari `tests/hurl/agent.hurl` s komentarji: `GET {{host}}/api/agent/doctors` brez glave → `HTTP 401`, `header "Content-Type" contains "application/json"`, `jsonpath "$.error" exists`.
+- [x] **T25** Ustvari `tests/hurl/agent.hurl` s komentarji: `GET {{host}}/api/agent/doctors` brez glave → `HTTP 401`, `header "Content-Type" contains "application/json"`, `jsonpath "$.error" exists`.
   *Preveri:* `mise run test:hurl` zelen.
-- [ ] **T26** Dodaj primera: isti `GET` z `X-API-Key: wrong-key` → `401`; `POST {{host}}/api/agent/doctors/22222222-2222-2222-2222-222222222221/availability` z JSON `{"available": false}` brez ključa → `401`.
+- [x] **T26** Dodaj primera: isti `GET` z `X-API-Key: wrong-key` → `401`; `POST {{host}}/api/agent/doctors/22222222-2222-2222-2222-222222222221/availability` z JSON `{"available": false}` brez ključa → `401`.
   *Preveri:* `mise run test:hurl` zelen tako z nastavljenim kot nenastavljenim `CYBERMEDICO_AGENT_API_KEY`; zdravnik ostane razpoložljiv.
-- [ ] **T27** Končna kontrola (lint, Go testi, Rego testi, `mise run test:hurl`), nato commit.
+- [x] **T27** Končna kontrola (lint, Go testi, Rego testi, `mise run test:hurl`), nato commit.
 
 ## Commit 5 – `feat: add CyberMedico MCP server`
 
