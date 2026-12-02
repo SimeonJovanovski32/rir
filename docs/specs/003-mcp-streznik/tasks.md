@@ -109,11 +109,12 @@ Obnašanje HTML poti iz 001/002 se ne spremeni; obstoječi testi v `doctors_test
 
 ## Commit 6 – `chore: register CyberMedico MCP server`
 
-- [ ] **T35** V `.mcp.json` dodaj strežnik `cybermedico` (`stdio`, `mcp-server/.venv/bin/python`, `mcp-server/server.py`, `env` s `${CYBERMEDICO_API_URL}` in `${CYBERMEDICO_API_KEY}`); `github` ostane nespremenjen.
+- [x] **T35** V `.mcp.json` dodaj strežnik `cybermedico` (`stdio`, `mcp-server/.venv/bin/python`, `mcp-server/server.py`, `env` s `${CYBERMEDICO_API_URL}` in `${CYBERMEDICO_API_KEY}`); `github` ostane nespremenjen.
   *Preveri:* `python3 -m json.tool .mcp.json` uspe; v datoteki ni dejanske vrednosti ključa.
 - [ ] **T36** V lupini izvozi `CYBERMEDICO_API_URL=http://localhost:8080` in `CYBERMEDICO_API_KEY` (= agentni ključ), zaženi `claude` v korenu repozitorija.
   *Preveri:* `/mcp` prikaže `cybermedico` kot povezan s tremi orodji in virom.
-- [ ] **T37** Končna kontrola (lint, Go testi, Rego testi, pytest), nato commit (`.mcp.json`).
+  *Stanje:* ostane za konec – Claude Code je treba znova zagnati v lupini z nastavljenima spremenljivkama. Zagon strežnika z relativnima potema iz `.mcp.json` je preverjen prek stdio (3 orodja, vir).
+- [x] **T37** Končna kontrola (lint, Go testi, Rego testi, pytest), nato commit (`.mcp.json`).
 
 ## Commit 7 – `docs: describe MCP server and agent demo`
 

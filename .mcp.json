@@ -6,6 +6,15 @@
       "headers": {
         "Authorization": "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}"
       }
+    },
+    "cybermedico": {
+      "type": "stdio",
+      "command": "mcp-server/.venv/bin/python",
+      "args": ["mcp-server/server.py"],
+      "env": {
+        "CYBERMEDICO_API_URL": "${CYBERMEDICO_API_URL}",
+        "CYBERMEDICO_API_KEY": "${CYBERMEDICO_API_KEY}"
+      }
     }
   }
 }
