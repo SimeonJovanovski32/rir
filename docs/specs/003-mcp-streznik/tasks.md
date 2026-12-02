@@ -39,18 +39,18 @@ export CYBERMEDICO_AGENT_API_KEY="$(openssl rand -hex 32)"
 
 Obnašanje HTML poti iz 001/002 se ne spremeni; obstoječi testi v `doctors_test.go` se ne urejajo.
 
-- [ ] **T6** V `doctors_test.go` dodaj tabelarični `TestCheckProvisionChange`: `0`, `100`, `25` veljavni; `-1`, `101` napaka pri `Provision`; razlog `""`, `"   "` → *A reason is required*; 1000 znakov OK, 1001 napaka; razlog se vrne obrezan; obe neveljavni → obe napaki.
+- [x] **T6** V `doctors_test.go` dodaj tabelarični `TestCheckProvisionChange`: `0`, `100`, `25` veljavni; `-1`, `101` napaka pri `Provision`; razlog `""`, `"   "` → *A reason is required*; 1000 znakov OK, 1001 napaka; razlog se vrne obrezan; obe neveljavni → obe napaki.
   *Preveri:* test se ne prevede (funkcija še ne obstaja).
-- [ ] **T7** V `doctors.go` dodaj `checkProvisionChange(int, string) (string, provisionErrors)` in ga uporabi v `validateProvisionChange` (ta samo `TrimSpace` + `Atoi`; ob napaki pretvorbe nastavi sporočilo pri `Provision` in vseeno preveri razlog).
+- [x] **T7** V `doctors.go` dodaj `checkProvisionChange(int, string) (string, provisionErrors)` in ga uporabi v `validateProvisionChange` (ta samo `TrimSpace` + `Atoi`; ob napaki pretvorbe nastavi sporočilo pri `Provision` in vseeno preveri razlog).
   *Preveri:* `go test ./cmd/cybermedico/api/html/ -run 'TestCheckProvisionChange|TestValidateProvisionChange'` zelen.
-- [ ] **T8** Dodaj `errDoctorNotFound`, `listDoctors` in `getDoctor` (poizvedba iz `DoctorsForm`, `getDoctor` z `WHERE p.id = @id`); `DoctorsForm` kliče `listDoctors`.
+- [x] **T8** Dodaj `errDoctorNotFound` in `listDoctors` (poizvedba iz `DoctorsForm`); `DoctorsForm` kliče `listDoctors`. `getDoctor` je premaknjen v T22: tu ga še nihče ne kliče in `golangci-lint` (`unused`) bi padel.
   *Preveri:* `go test ./cmd/cybermedico/api/html/` zelen; SQL parametriziran.
-- [ ] **T9** Dodaj `setDoctorAvailability` (`UPDATE` iz `DoctorAvailabilitySubmit`, `RowsAffected() == 0` → `errDoctorNotFound`); handler preslika `errDoctorNotFound` v obstoječi `404` `HtmlError`.
+- [x] **T9** Dodaj `setDoctorAvailability` (`UPDATE` iz `DoctorAvailabilitySubmit`, `RowsAffected() == 0` → `errDoctorNotFound`); handler preslika `errDoctorNotFound` v obstoječi `404` `HtmlError`.
   *Preveri:* `go vet ./cmd/cybermedico/api/html/` brez napak.
-- [ ] **T10** Dodaj `loadProvision` (poizvedba iz `DoctorProvisionForm`) in `saveProvisionChange` (transakcija iz `DoctorProvisionSubmit`: `FOR UPDATE OF f`, `UPDATE`, `InsertTx(DoctorProvisionEmailArgs, MaxAttempts: 5)`, `Commit`, `defer` rollback). `DoctorProvisionForm` kliče `loadProvision`; `DoctorProvisionSubmit`: `IsAllowed` → `validateProvisionChange` → ob napakah `loadProvision` + obrazec → sicer `saveProvisionChange` → `303`.
+- [x] **T10** Dodaj `loadProvision` (poizvedba iz `DoctorProvisionForm`) in `saveProvisionChange` (transakcija iz `DoctorProvisionSubmit`: `FOR UPDATE OF f`, `UPDATE`, `InsertTx(DoctorProvisionEmailArgs, MaxAttempts: 5)`, `Commit`, `defer` rollback). `DoctorProvisionForm` kliče `loadProvision`; `DoctorProvisionSubmit`: `IsAllowed` → `validateProvisionChange` → ob napakah `loadProvision` + obrazec → sicer `saveProvisionChange` → `303`.
   *Preveri:* `mise exec -- go build ./...` uspe; pregled kode: `UPDATE` in `InsertTx` samo v `saveProvisionChange`, v isti transakciji; vse napake ovite.
-- [ ] **T11** Ročni dim test (`mise run develop`, admin + TOTP): `/doctors` prikaže zdravnike; *Mark unavailable/available* deluje; obrazec provizije z `101` vrne napako; `25` + razlog → `/doctors` s *25 %*, e-pošta v Mailpitu. Stanje vrni (*20 %*, razpoložljivost kot v seedu).
-- [ ] **T12** Končna kontrola (lint, Go testi, Rego testi, `mise run test:hurl`), nato commit (`doctors.go`, `doctors_test.go`).
+- [x] **T11** Ročni dim test (`mise run develop`, admin + TOTP): `/doctors` prikaže zdravnike; *Mark unavailable/available* deluje; obrazec provizije z `101` vrne napako; `25` + razlog → `/doctors` s *25 %*, e-pošta v Mailpitu. Stanje vrni (*20 %*, razpoložljivost kot v seedu).
+- [x] **T12** Končna kontrola (lint, Go testi, Rego testi, `mise run test:hurl`), nato commit (`doctors.go`, `doctors_test.go`).
 
 ## Commit 3 – `feat: authenticate agents with an API key`
 
@@ -72,7 +72,7 @@ Obnašanje HTML poti iz 001/002 se ne spremeni; obstoječi testi v `doctors_test
   *Preveri:* `go test ./cmd/cybermedico/api/errors/` zelen.
 - [ ] **T21** V `agent_doctors_test.go` napiši `TestToAgentDoctor` (vsa polja; `Provision nil` → `null` v JSON) in `TestProvisionErrorMessage` (ena napaka, obe napaki ločeni z `; `).
   *Preveri:* test se ne prevede.
-- [ ] **T22** Ustvari `agent_doctors.go`: `toAgentDoctor`, `provisionErrorMessage`, `AgentListDoctors`, `AgentSetDoctorAvailability`, `AgentChangeDoctorProvision` po načrtu (najprej `IsAllowed` → `403`; validacija `checkProvisionChange` → `400`; `errDoctorNotFound` → `404`; uspeh → `getDoctor` → `200`; `Cache-Control: no-store`).
+- [ ] **T22** V `doctors.go` dodaj `getDoctor` (poizvedba iz `listDoctors` z `WHERE p.id = @id`, `ErrNoRows` → `errDoctorNotFound`). Ustvari `agent_doctors.go`: `toAgentDoctor`, `provisionErrorMessage`, `AgentListDoctors`, `AgentSetDoctorAvailability`, `AgentChangeDoctorProvision` po načrtu (najprej `IsAllowed` → `403`; validacija `checkProvisionChange` → `400`; `errDoctorNotFound` → `404`; uspeh → `getDoctor` → `200`; `Cache-Control: no-store`).
   *Preveri:* `mise exec -- go build ./...` uspe; `go test ./cmd/cybermedico/api/html/` zelen.
 - [ ] **T23** Ročni test s `curl` (app teče z izvoženim ključem):
   - brez glave in z `X-API-Key: wrong` → `401` JSON;

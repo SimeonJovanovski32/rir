@@ -75,15 +75,32 @@ type ProvisionForm struct {
 	Errors    provisionErrors
 }
 
-// validateProvisionChange trims both fields and parses the provision as a whole
-// number between 0 and 100. It returns the values to save and a message for
-// each invalid field, so the admin sees every problem at once.
+// provisionRangeMsg is shown for a provision that is not a whole number from 0 to 100.
+const provisionRangeMsg = "Provision must be a whole number between 0 and 100"
+
+// validateProvisionChange trims both form fields and parses the provision as a
+// whole number, then checks both with checkProvisionChange. It returns the
+// values to save and a message for each invalid field, so the admin sees every
+// problem at once.
 func validateProvisionChange(provision, reason string) (int, string, provisionErrors) {
+	value, err := strconv.Atoi(strings.TrimSpace(provision))
+	reason, errs := checkProvisionChange(value, reason)
+	if err != nil {
+		errs.Provision = provisionRangeMsg
+	}
+
+	return value, reason, errs
+}
+
+// checkProvisionChange checks an already parsed provision change: the
+// provision between 0 and 100, the reason trimmed, required and at most
+// maxProvisionReasonLength characters. The change provision form and the agent
+// API both use it, so they accept the same values.
+func checkProvisionChange(provision int, reason string) (string, provisionErrors) {
 	var errs provisionErrors
 
-	value, err := strconv.Atoi(strings.TrimSpace(provision))
-	if err != nil || value < 0 || value > 100 {
-		errs.Provision = "Provision must be a whole number between 0 and 100"
+	if provision < 0 || provision > 100 {
+		errs.Provision = provisionRangeMsg
 	}
 
 	reason = strings.TrimSpace(reason)
@@ -94,7 +111,7 @@ func validateProvisionChange(provision, reason string) (int, string, provisionEr
 		errs.Reason = fmt.Sprintf("Reason can have at most %d characters", maxProvisionReasonLength)
 	}
 
-	return value, reason, errs
+	return reason, errs
 }
 
 // formatProvision shows a provision as "20 %", or "Not set" when the doctor has
@@ -141,20 +158,9 @@ func (h DoctorsHandler) DoctorsForm(ctx context.Context) (api.DoctorsFormRes, er
 		}
 	}
 
-	// LEFT JOIN: a doctor without financial details is still listed.
-	rows, err := h.db.Query(ctx, `
-		SELECT p.id, p.display_name, p.specialization, p.workplace, p.available, f.provision
-		FROM doctor_profile p
-		LEFT JOIN doctor_financials f ON f.doctor_id = p.id
-		ORDER BY p.display_name, p.id
-	`)
+	doctors, err := h.listDoctors(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to query doctors: %w", err)
-	}
-
-	doctors, err := pgx.CollectRows(rows, pgx.RowToStructByName[DoctorRow])
-	if err != nil {
-		return nil, fmt.Errorf("failed to read doctors: %w", err)
+		return nil, err
 	}
 
 	var buff bytes.Buffer
@@ -179,23 +185,16 @@ func (h DoctorsHandler) DoctorAvailabilitySubmit(ctx context.Context, request *a
 		}
 	}
 
-	tag, err := h.db.Exec(ctx, `
-		UPDATE doctor_profile
-		SET available = @available
-		WHERE id = @id
-	`, pgx.NamedArgs{
-		"id":        params.ID.String(),
-		"available": request.Available,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to update doctor availability: %w", err)
-	}
-	if tag.RowsAffected() == 0 {
+	err = h.setDoctorAvailability(ctx, params.ID.String(), request.Available)
+	if errors.Is(err, errDoctorNotFound) {
 		return nil, herrors.HtmlError{
 			Code:       http.StatusNotFound,
 			Msg:        "Doctor not found",
 			ButtonLink: "/doctors",
 		}
+	}
+	if err != nil {
+		return nil, err
 	}
 
 	return &api.R303{Location: api.NewOptString("/doctors")}, nil
@@ -227,17 +226,12 @@ func (h DoctorsHandler) DoctorProvisionForm(ctx context.Context, params api.Doct
 	}
 
 	form := ProvisionForm{DoctorID: params.ID.String()}
-	err = h.db.QueryRow(ctx, `
-		SELECT p.display_name, f.provision
-		FROM doctor_financials f
-		JOIN doctor_profile p ON p.id = f.doctor_id
-		WHERE f.doctor_id = @id
-	`, pgx.NamedArgs{"id": form.DoctorID}).Scan(&form.DoctorName, &form.CurrentProvision)
-	if errors.Is(err, pgx.ErrNoRows) {
+	form.DoctorName, form.CurrentProvision, err = h.loadProvision(ctx, form.DoctorID)
+	if errors.Is(err, errDoctorNotFound) {
 		return nil, errProvisionDoctorNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to query doctor provision: %w", err)
+		return nil, err
 	}
 
 	var buff bytes.Buffer
@@ -246,8 +240,8 @@ func (h DoctorsHandler) DoctorProvisionForm(ctx context.Context, params api.Doct
 }
 
 // DoctorProvisionSubmit changes a doctor's provision and queues the email that
-// tells them, in one transaction: either both happen or neither. A refused
-// value shows the form again with messages and saves nothing.
+// tells them (saveProvisionChange). A refused value shows the form again with
+// messages and saves nothing.
 func (h DoctorsHandler) DoctorProvisionSubmit(ctx context.Context, request *api.DoctorProvisionSubmitReq, params api.DoctorProvisionSubmitParams) (api.DoctorProvisionSubmitRes, error) {
 	// Checked before the lookup, so a doctor can't tell which IDs exist.
 	allowed, err := h.authService.IsAllowed(ctx, "change_provision", authorization.Target{})
@@ -261,9 +255,112 @@ func (h DoctorsHandler) DoctorProvisionSubmit(ctx context.Context, request *api.
 	doctorID := params.ID.String()
 	provision, reason, errs := validateProvisionChange(request.Provision.Or(""), request.Reason.Or(""))
 
+	if errs.any() {
+		// Nothing is written: the form needs only the name and current value.
+		doctorName, currentProvision, err := h.loadProvision(ctx, doctorID)
+		if errors.Is(err, errDoctorNotFound) {
+			return nil, errProvisionDoctorNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		var buff bytes.Buffer
+
+		return &api.R200{Data: &buff}, DoctorProvisionPage(ProvisionForm{
+			DoctorID:         doctorID,
+			DoctorName:       doctorName,
+			CurrentProvision: currentProvision,
+			Provision:        request.Provision.Or(""),
+			Reason:           request.Reason.Or(""),
+			Errors:           errs,
+		}).Render(ctx, &buff)
+	}
+
+	err = h.saveProvisionChange(ctx, doctorID, provision, reason)
+	if errors.Is(err, errDoctorNotFound) {
+		return nil, errProvisionDoctorNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return &api.R303{Location: api.NewOptString("/doctors")}, nil
+}
+
+// --- data access shared by the admin pages and the agent API (spec 003) ---
+
+// errDoctorNotFound means there is no such doctor or, for a provision, no
+// financial details for them. Each caller turns it into its own 404.
+var errDoctorNotFound = errors.New("doctor not found")
+
+// listDoctors returns every doctor, available or not, ordered by name.
+func (h DoctorsHandler) listDoctors(ctx context.Context) ([]DoctorRow, error) {
+	// LEFT JOIN: a doctor without financial details is still listed.
+	rows, err := h.db.Query(ctx, `
+		SELECT p.id, p.display_name, p.specialization, p.workplace, p.available, f.provision
+		FROM doctor_profile p
+		LEFT JOIN doctor_financials f ON f.doctor_id = p.id
+		ORDER BY p.display_name, p.id
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query doctors: %w", err)
+	}
+
+	doctors, err := pgx.CollectRows(rows, pgx.RowToStructByName[DoctorRow])
+	if err != nil {
+		return nil, fmt.Errorf("failed to read doctors: %w", err)
+	}
+
+	return doctors, nil
+}
+
+// setDoctorAvailability sets whether a doctor takes new consultations.
+func (h DoctorsHandler) setDoctorAvailability(ctx context.Context, id string, available bool) error {
+	tag, err := h.db.Exec(ctx, `
+		UPDATE doctor_profile
+		SET available = @available
+		WHERE id = @id
+	`, pgx.NamedArgs{
+		"id":        id,
+		"available": available,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to update doctor availability: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return errDoctorNotFound
+	}
+
+	return nil
+}
+
+// loadProvision returns a doctor's name and current provision.
+func (h DoctorsHandler) loadProvision(ctx context.Context, id string) (string, int, error) {
+	var name string
+	var provision int
+	err := h.db.QueryRow(ctx, `
+		SELECT p.display_name, f.provision
+		FROM doctor_financials f
+		JOIN doctor_profile p ON p.id = f.doctor_id
+		WHERE f.doctor_id = @id
+	`, pgx.NamedArgs{"id": id}).Scan(&name, &provision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", 0, errDoctorNotFound
+	}
+	if err != nil {
+		return "", 0, fmt.Errorf("failed to query doctor provision: %w", err)
+	}
+
+	return name, provision, nil
+}
+
+// saveProvisionChange stores a checked provision change and queues the email
+// that tells the doctor, in one transaction: either both happen or neither.
+func (h DoctorsHandler) saveProvisionChange(ctx context.Context, id string, provision int, reason string) error {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to begin transaction: %w", err)
+		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer func() {
 		if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
@@ -273,34 +370,18 @@ func (h DoctorsHandler) DoctorProvisionSubmit(ctx context.Context, request *api.
 
 	// The lock makes two changes at the same time run one after the other, so
 	// each email names the provision it replaced.
-	var doctorName string
 	var oldProvision int
 	err = tx.QueryRow(ctx, `
-		SELECT p.display_name, f.provision
+		SELECT f.provision
 		FROM doctor_financials f
-		JOIN doctor_profile p ON p.id = f.doctor_id
 		WHERE f.doctor_id = @id
 		FOR UPDATE OF f
-	`, pgx.NamedArgs{"id": doctorID}).Scan(&doctorName, &oldProvision)
+	`, pgx.NamedArgs{"id": id}).Scan(&oldProvision)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errProvisionDoctorNotFound
+		return errDoctorNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to lock doctor provision: %w", err)
-	}
-
-	if errs.any() {
-		// Nothing was written; the deferred rollback ends the transaction.
-		var buff bytes.Buffer
-
-		return &api.R200{Data: &buff}, DoctorProvisionPage(ProvisionForm{
-			DoctorID:         doctorID,
-			DoctorName:       doctorName,
-			CurrentProvision: oldProvision,
-			Provision:        request.Provision.Or(""),
-			Reason:           request.Reason.Or(""),
-			Errors:           errs,
-		}).Render(ctx, &buff)
+		return fmt.Errorf("failed to lock doctor provision: %w", err)
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -308,25 +389,25 @@ func (h DoctorsHandler) DoctorProvisionSubmit(ctx context.Context, request *api.
 		SET provision = @provision, provision_change_reason = @reason
 		WHERE doctor_id = @id
 	`, pgx.NamedArgs{
-		"id":        doctorID,
+		"id":        id,
 		"provision": provision,
 		"reason":    reason,
 	}); err != nil {
-		return nil, fmt.Errorf("failed to update doctor provision: %w", err)
+		return fmt.Errorf("failed to update doctor provision: %w", err)
 	}
 
 	if _, err := h.riverClient.InsertTx(ctx, tx, workers.DoctorProvisionEmailArgs{
-		DoctorID:     doctorID,
+		DoctorID:     id,
 		OldProvision: oldProvision,
 		NewProvision: provision,
 		Reason:       reason,
 	}, &river.InsertOpts{MaxAttempts: 5}); err != nil {
-		return nil, fmt.Errorf("failed to queue provision change email: %w", err)
+		return fmt.Errorf("failed to queue provision change email: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("failed to commit provision change: %w", err)
+		return fmt.Errorf("failed to commit provision change: %w", err)
 	}
 
-	return &api.R303{Location: api.NewOptString("/doctors")}, nil
+	return nil
 }

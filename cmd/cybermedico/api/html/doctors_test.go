@@ -196,6 +196,44 @@ func TestValidateProvisionChange(t *testing.T) {
 	}
 }
 
+func TestCheckProvisionChange(t *testing.T) {
+	const provisionMsg = "Provision must be a whole number between 0 and 100"
+	const reasonMsg = "A reason is required"
+	longReasonMsg := fmt.Sprintf("Reason can have at most %d characters", maxProvisionReasonLength)
+
+	tests := []struct {
+		name       string
+		provision  int
+		reason     string
+		wantReason string
+		wantErrs   provisionErrors
+	}{
+		{"lowest provision", 0, "New contract", "New contract", provisionErrors{}},
+		{"highest provision", 100, "New contract", "New contract", provisionErrors{}},
+		{"usual provision", 25, "New contract", "New contract", provisionErrors{}},
+		{"reason is trimmed", 25, "  New contract  ", "New contract", provisionErrors{}},
+		{"below zero", -1, "New contract", "New contract", provisionErrors{Provision: provisionMsg}},
+		{"above hundred", 101, "New contract", "New contract", provisionErrors{Provision: provisionMsg}},
+		{"empty reason", 25, "", "", provisionErrors{Reason: reasonMsg}},
+		{"only spaces as reason", 25, "   ", "", provisionErrors{Reason: reasonMsg}},
+		{"longest reason", 25, strings.Repeat("ž", maxProvisionReasonLength), strings.Repeat("ž", maxProvisionReasonLength), provisionErrors{}},
+		{"too long reason", 25, strings.Repeat("ž", maxProvisionReasonLength+1), strings.Repeat("ž", maxProvisionReasonLength+1), provisionErrors{Reason: longReasonMsg}},
+		{"both invalid", 101, " ", "", provisionErrors{Provision: provisionMsg, Reason: reasonMsg}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reason, errs := checkProvisionChange(tt.provision, tt.reason)
+			if errs != tt.wantErrs {
+				t.Fatalf("checkProvisionChange(%d, %q) errors = %+v, want %+v", tt.provision, tt.reason, errs, tt.wantErrs)
+			}
+			if reason != tt.wantReason {
+				t.Errorf("checkProvisionChange(%d, %q) reason = %q, want %q", tt.provision, tt.reason, reason, tt.wantReason)
+			}
+		})
+	}
+}
+
 func TestFormatProvision(t *testing.T) {
 	twenty, zero := 20, 0
 

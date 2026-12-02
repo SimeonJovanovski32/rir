@@ -35,7 +35,7 @@ Odločitve:
 | `cmd/cybermedico/ogen/*` | **samo** z `mise run generate` |
 | `cmd/cybermedico/api/html/auth.go` | `NewAuthService(db, authorizer, agentAPIKey)`, `checkAgentAPIKey`, `HandleAgentApiKey`, kontekst klicatelja `agent`, `IsAllowed` prek `callerFromContext` |
 | `cmd/cybermedico/api/html/auth_test.go` | **nov**: tabelarični test ključa in klicatelja iz konteksta |
-| `cmd/cybermedico/api/html/doctors.go` | izločene `listDoctors`, `setDoctorAvailability`, `loadProvision`, `saveProvisionChange`, `checkProvisionChange`; HTML handlerji jih kličejo (obnašanje nespremenjeno) |
+| `cmd/cybermedico/api/html/doctors.go` | izločene `listDoctors`, `getDoctor` (v commitu 3), `setDoctorAvailability`, `loadProvision`, `saveProvisionChange`, `checkProvisionChange`; HTML handlerji jih kličejo (obnašanje nespremenjeno) |
 | `cmd/cybermedico/api/html/agent_doctors.go` | **nov**: `AgentListDoctors`, `AgentSetDoctorAvailability`, `AgentChangeDoctorProvision`, `toAgentDoctor` |
 | `cmd/cybermedico/api/html/doctors_test.go` | testi za `checkProvisionChange`; obstoječi testi ostanejo nespremenjeni in zeleni |
 | `cmd/cybermedico/api/html/agent_doctors_test.go` | **nov**: pretvorba v JSON obliko, sporočilo validacije |
