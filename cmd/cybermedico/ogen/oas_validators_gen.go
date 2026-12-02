@@ -9,6 +9,14 @@ import (
 	"github.com/ogen-go/ogen/validate"
 )
 
+func (s AgentListDoctorsOKApplicationJSON) Validate() error {
+	alias := ([]AgentDoctor)(s)
+	if alias == nil {
+		return errors.New("nil is invalid value")
+	}
+	return nil
+}
+
 func (s *ICEConfig) Validate() error {
 	if s == nil {
 		return validate.ErrNilPointer

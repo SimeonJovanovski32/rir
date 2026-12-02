@@ -8,6 +8,24 @@ import (
 
 // Handler handles operations described by OpenAPI v3 specification.
 type Handler interface {
+	// AgentChangeDoctorProvision implements agent_change_doctor_provision operation.
+	//
+	// Change a doctor's provision; the doctor is emailed.
+	//
+	// POST /api/agent/doctors/{id}/provision
+	AgentChangeDoctorProvision(ctx context.Context, req *AgentProvisionRequest, params AgentChangeDoctorProvisionParams) (AgentChangeDoctorProvisionRes, error)
+	// AgentListDoctors implements agent_list_doctors operation.
+	//
+	// List every doctor for a coding agent.
+	//
+	// GET /api/agent/doctors
+	AgentListDoctors(ctx context.Context) (AgentListDoctorsRes, error)
+	// AgentSetDoctorAvailability implements agent_set_doctor_availability operation.
+	//
+	// Set whether a doctor takes new consultations.
+	//
+	// POST /api/agent/doctors/{id}/availability
+	AgentSetDoctorAvailability(ctx context.Context, req *AgentAvailabilityRequest, params AgentSetDoctorAvailabilityParams) (AgentSetDoctorAvailabilityRes, error)
 	// ConsultationAnswerForm implements consultation_answer_form operation.
 	//
 	// GET /consultations/{id}/answer

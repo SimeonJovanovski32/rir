@@ -469,6 +469,89 @@ paths:
           $ref: "#/components/responses/303"
         "default":
           $ref: "#/components/responses/default"
+  /api/agent/doctors:
+    get:
+      summary: List every doctor for a coding agent
+      security:
+        - agentApiKey: []
+      operationId: agent_list_doctors
+      responses:
+        "200":
+          description: All doctors, ordered by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AgentDoctor"
+        "401":
+          $ref: "#/components/responses/AgentUnauthorized"
+        "403":
+          $ref: "#/components/responses/AgentForbidden"
+        "500":
+          $ref: "#/components/responses/AgentInternalError"
+  /api/agent/doctors/{id}/availability:
+    post:
+      summary: Set whether a doctor takes new consultations
+      security:
+        - agentApiKey: []
+      operationId: agent_set_doctor_availability
+      parameters:
+        - $ref: "#/components/parameters/UUID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentAvailabilityRequest"
+      responses:
+        "200":
+          description: The doctor after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentDoctor"
+        "400":
+          $ref: "#/components/responses/AgentBadRequest"
+        "401":
+          $ref: "#/components/responses/AgentUnauthorized"
+        "403":
+          $ref: "#/components/responses/AgentForbidden"
+        "404":
+          $ref: "#/components/responses/AgentNotFound"
+        "500":
+          $ref: "#/components/responses/AgentInternalError"
+  /api/agent/doctors/{id}/provision:
+    post:
+      summary: Change a doctor's provision; the doctor is emailed
+      security:
+        - agentApiKey: []
+      operationId: agent_change_doctor_provision
+      parameters:
+        - $ref: "#/components/parameters/UUID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentProvisionRequest"
+      responses:
+        "200":
+          description: The doctor after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentDoctor"
+        "400":
+          $ref: "#/components/responses/AgentBadRequest"
+        "401":
+          $ref: "#/components/responses/AgentUnauthorized"
+        "403":
+          $ref: "#/components/responses/AgentForbidden"
+        "404":
+          $ref: "#/components/responses/AgentNotFound"
+        "500":
+          $ref: "#/components/responses/AgentInternalError"
 components:
   schemas:
     # Nothing is required here on purpose: the handler validates the fields, so a
@@ -529,6 +612,42 @@ components:
           type: string
         credential:
           type: string
+    AgentDoctor:
+      type: object
+      required: [id, name, specialization, workplace, available, provision]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        specialization:
+          type: string
+        workplace:
+          type: string
+        available:
+          type: boolean
+          description: Whether the doctor takes new consultations
+        provision:
+          type: integer
+          nullable: true
+          description: Provision in percent; null when the doctor has no financial details
+    AgentAvailabilityRequest:
+      type: object
+      required: [available]
+      properties:
+        available:
+          type: boolean
+    AgentProvisionRequest:
+      type: object
+      required: [provision, reason]
+      properties:
+        provision:
+          # No minimum/maximum on purpose: the handler checks 0–100 with the same
+          # code as the admin form (spec 002), so the messages match.
+          type: integer
+        reason:
+          type: string
     ErrorResponse:
       type: object
       required: [error]
@@ -540,6 +659,11 @@ components:
       type: apiKey
       in: cookie
       name: cybermedico_session
+    agentApiKey:
+      # Compared with CYBERMEDICO_AGENT_API_KEY; unset, every agent request gets 401.
+      type: apiKey
+      in: header
+      name: X-API-Key
   parameters:
     UUID:
       name: id
@@ -549,6 +673,36 @@ components:
         type: string
         format: uuid
   responses:
+    AgentBadRequest:
+      description: The request or one of its values is not valid
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AgentUnauthorized:
+      description: Missing or invalid API key
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AgentForbidden:
+      description: The caller may not use this operation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AgentNotFound:
+      description: No such doctor, or no financial details for the provision
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AgentInternalError:
+      description: Internal Server Error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     "200":
       description: OK
       content:

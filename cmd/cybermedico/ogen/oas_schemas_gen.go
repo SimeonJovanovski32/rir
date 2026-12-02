@@ -5,8 +5,206 @@ package ogen
 import (
 	"io"
 
+	"github.com/google/uuid"
 	ht "github.com/ogen-go/ogen/http"
 )
+
+type AgentApiKey struct {
+	APIKey string
+	Roles  []string
+}
+
+// GetAPIKey returns the value of APIKey.
+func (s *AgentApiKey) GetAPIKey() string {
+	return s.APIKey
+}
+
+// GetRoles returns the value of Roles.
+func (s *AgentApiKey) GetRoles() []string {
+	return s.Roles
+}
+
+// SetAPIKey sets the value of APIKey.
+func (s *AgentApiKey) SetAPIKey(val string) {
+	s.APIKey = val
+}
+
+// SetRoles sets the value of Roles.
+func (s *AgentApiKey) SetRoles(val []string) {
+	s.Roles = val
+}
+
+// Ref: #/components/schemas/AgentAvailabilityRequest
+type AgentAvailabilityRequest struct {
+	Available bool `json:"available"`
+}
+
+// GetAvailable returns the value of Available.
+func (s *AgentAvailabilityRequest) GetAvailable() bool {
+	return s.Available
+}
+
+// SetAvailable sets the value of Available.
+func (s *AgentAvailabilityRequest) SetAvailable(val bool) {
+	s.Available = val
+}
+
+type AgentChangeDoctorProvisionBadRequest ErrorResponse
+
+func (*AgentChangeDoctorProvisionBadRequest) agentChangeDoctorProvisionRes() {}
+
+type AgentChangeDoctorProvisionForbidden ErrorResponse
+
+func (*AgentChangeDoctorProvisionForbidden) agentChangeDoctorProvisionRes() {}
+
+type AgentChangeDoctorProvisionInternalServerError ErrorResponse
+
+func (*AgentChangeDoctorProvisionInternalServerError) agentChangeDoctorProvisionRes() {}
+
+type AgentChangeDoctorProvisionNotFound ErrorResponse
+
+func (*AgentChangeDoctorProvisionNotFound) agentChangeDoctorProvisionRes() {}
+
+type AgentChangeDoctorProvisionUnauthorized ErrorResponse
+
+func (*AgentChangeDoctorProvisionUnauthorized) agentChangeDoctorProvisionRes() {}
+
+// Ref: #/components/schemas/AgentDoctor
+type AgentDoctor struct {
+	ID             uuid.UUID `json:"id"`
+	Name           string    `json:"name"`
+	Specialization string    `json:"specialization"`
+	Workplace      string    `json:"workplace"`
+	// Whether the doctor takes new consultations.
+	Available bool `json:"available"`
+	// Provision in percent; null when the doctor has no financial details.
+	Provision NilInt `json:"provision"`
+}
+
+// GetID returns the value of ID.
+func (s *AgentDoctor) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetName returns the value of Name.
+func (s *AgentDoctor) GetName() string {
+	return s.Name
+}
+
+// GetSpecialization returns the value of Specialization.
+func (s *AgentDoctor) GetSpecialization() string {
+	return s.Specialization
+}
+
+// GetWorkplace returns the value of Workplace.
+func (s *AgentDoctor) GetWorkplace() string {
+	return s.Workplace
+}
+
+// GetAvailable returns the value of Available.
+func (s *AgentDoctor) GetAvailable() bool {
+	return s.Available
+}
+
+// GetProvision returns the value of Provision.
+func (s *AgentDoctor) GetProvision() NilInt {
+	return s.Provision
+}
+
+// SetID sets the value of ID.
+func (s *AgentDoctor) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetName sets the value of Name.
+func (s *AgentDoctor) SetName(val string) {
+	s.Name = val
+}
+
+// SetSpecialization sets the value of Specialization.
+func (s *AgentDoctor) SetSpecialization(val string) {
+	s.Specialization = val
+}
+
+// SetWorkplace sets the value of Workplace.
+func (s *AgentDoctor) SetWorkplace(val string) {
+	s.Workplace = val
+}
+
+// SetAvailable sets the value of Available.
+func (s *AgentDoctor) SetAvailable(val bool) {
+	s.Available = val
+}
+
+// SetProvision sets the value of Provision.
+func (s *AgentDoctor) SetProvision(val NilInt) {
+	s.Provision = val
+}
+
+func (*AgentDoctor) agentChangeDoctorProvisionRes() {}
+func (*AgentDoctor) agentSetDoctorAvailabilityRes() {}
+
+type AgentListDoctorsForbidden ErrorResponse
+
+func (*AgentListDoctorsForbidden) agentListDoctorsRes() {}
+
+type AgentListDoctorsInternalServerError ErrorResponse
+
+func (*AgentListDoctorsInternalServerError) agentListDoctorsRes() {}
+
+type AgentListDoctorsOKApplicationJSON []AgentDoctor
+
+func (*AgentListDoctorsOKApplicationJSON) agentListDoctorsRes() {}
+
+type AgentListDoctorsUnauthorized ErrorResponse
+
+func (*AgentListDoctorsUnauthorized) agentListDoctorsRes() {}
+
+// Ref: #/components/schemas/AgentProvisionRequest
+type AgentProvisionRequest struct {
+	Provision int    `json:"provision"`
+	Reason    string `json:"reason"`
+}
+
+// GetProvision returns the value of Provision.
+func (s *AgentProvisionRequest) GetProvision() int {
+	return s.Provision
+}
+
+// GetReason returns the value of Reason.
+func (s *AgentProvisionRequest) GetReason() string {
+	return s.Reason
+}
+
+// SetProvision sets the value of Provision.
+func (s *AgentProvisionRequest) SetProvision(val int) {
+	s.Provision = val
+}
+
+// SetReason sets the value of Reason.
+func (s *AgentProvisionRequest) SetReason(val string) {
+	s.Reason = val
+}
+
+type AgentSetDoctorAvailabilityBadRequest ErrorResponse
+
+func (*AgentSetDoctorAvailabilityBadRequest) agentSetDoctorAvailabilityRes() {}
+
+type AgentSetDoctorAvailabilityForbidden ErrorResponse
+
+func (*AgentSetDoctorAvailabilityForbidden) agentSetDoctorAvailabilityRes() {}
+
+type AgentSetDoctorAvailabilityInternalServerError ErrorResponse
+
+func (*AgentSetDoctorAvailabilityInternalServerError) agentSetDoctorAvailabilityRes() {}
+
+type AgentSetDoctorAvailabilityNotFound ErrorResponse
+
+func (*AgentSetDoctorAvailabilityNotFound) agentSetDoctorAvailabilityRes() {}
+
+type AgentSetDoctorAvailabilityUnauthorized ErrorResponse
+
+func (*AgentSetDoctorAvailabilityUnauthorized) agentSetDoctorAvailabilityRes() {}
 
 type ConsultationAnswerSubmitReq struct {
 	Answer   string `json:"answer"`
@@ -409,6 +607,51 @@ func (s *LoginSubmitReq) SetEmail(val string) {
 // SetPassword sets the value of Password.
 func (s *LoginSubmitReq) SetPassword(val string) {
 	s.Password = val
+}
+
+// NewNilInt returns new NilInt with value set to v.
+func NewNilInt(v int) NilInt {
+	return NilInt{
+		Value: v,
+	}
+}
+
+// NilInt is nullable int.
+type NilInt struct {
+	Value int
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilInt) SetTo(v int) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilInt) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilInt) SetToNull() {
+	o.Null = true
+	var v int
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilInt) Get() (v int, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilInt) Or(d int) int {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
 }
 
 // NewOptBool returns new OptBool with value set to v.

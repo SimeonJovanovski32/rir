@@ -1,0 +1,9 @@
+# CyberMedico MCP server, Python 3.14. Install into mcp-server/.venv:
+#   python3.14 -m venv mcp-server/.venv
+#   mcp-server/.venv/bin/pip install -r mcp-server/requirements.txt
+mcp==2.3.0          # official MCP SDK; MCPServer is the 2.x name of FastMCP
+httpx==0.29.0
+pydantic==2.14.4
+
+# tests (anyio's pytest plugin comes with mcp)
+pytest==9.2.0

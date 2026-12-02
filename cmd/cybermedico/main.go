@@ -446,13 +446,30 @@ func initializeAuth(ctx context.Context, db *pgxpool.Pool) (*html.AuthService, a
 		panic(err)
 	}
 
-	authService, err := html.NewAuthService(db, authorizer)
+	authService, err := html.NewAuthService(db, authorizer, agentAPIKey())
 	if err != nil {
 		log.Logger.Error("Failed to initialize AuthService", "error", err)
 		panic(err)
 	}
 
 	return authService, authorizer
+}
+
+// agentAPIKey reads the key for the agent API (spec 003). It is set only in the
+// environment (the shell locally, Render's environment variables in production),
+// never in a file in the repository. Without a long enough key the agent API
+// answers every request with 401.
+func agentAPIKey() string {
+	key := os.Getenv("CYBERMEDICO_AGENT_API_KEY")
+	if len(key) < html.MinAgentAPIKeyLength {
+		log.Logger.Warn("agent API disabled: CYBERMEDICO_AGENT_API_KEY is not set or shorter than the minimum",
+			"min_length", html.MinAgentAPIKeyLength,
+		)
+
+		return ""
+	}
+
+	return key
 }
 
 func initializeHTMLServer(dbPool *pgxpool.Pool, authService *html.AuthService, storageService *storage.Service, riverClient *river.Client[pgx.Tx], videoURLBuilder *video.URLBuilder, videoAuthorize video.AuthorizeFunc) *ogen.Server {
