@@ -13,6 +13,8 @@ import (
 
 // SecurityHandler is handler for security parameters.
 type SecurityHandler interface {
+	// HandleAgentApiKey handles agentApiKey security.
+	HandleAgentApiKey(ctx context.Context, operationName OperationName, t AgentApiKey) (context.Context, error)
 	// HandleSessionCookie handles sessionCookie security.
 	HandleSessionCookie(ctx context.Context, operationName OperationName, t SessionCookie) (context.Context, error)
 }
@@ -30,6 +32,34 @@ func findAuthorization(h http.Header, prefix string) (string, bool) {
 		return value, true
 	}
 	return "", false
+}
+
+// operationRolesAgentApiKey is a private map storing roles per operation.
+var operationRolesAgentApiKey = map[string][]string{
+	AgentChangeDoctorProvisionOperation: []string{},
+	AgentListDoctorsOperation:           []string{},
+	AgentSetDoctorAvailabilityOperation: []string{},
+}
+
+// GetRolesForAgentApiKey returns the required roles for the given operation.
+//
+// This is useful for authorization scenarios where you need to know which roles
+// are required for an operation.
+//
+// Example:
+//
+//	requiredRoles := GetRolesForAgentApiKey(AddPetOperation)
+//
+// Returns nil if the operation has no role requirements or if the operation is unknown.
+func GetRolesForAgentApiKey(operation string) []string {
+	roles, ok := operationRolesAgentApiKey[operation]
+	if !ok {
+		return nil
+	}
+	// Return a copy to prevent external modification
+	result := make([]string, len(roles))
+	copy(result, roles)
+	return result
 }
 
 // operationRolesSessionCookie is a private map storing roles per operation.
@@ -71,6 +101,24 @@ func GetRolesForSessionCookie(operation string) []string {
 	return result
 }
 
+func (s *Server) securityAgentApiKey(ctx context.Context, operationName OperationName, req *http.Request) (context.Context, bool, error) {
+	var t AgentApiKey
+	const parameterName = "X-API-Key"
+	value := req.Header.Get(parameterName)
+	if value == "" {
+		return ctx, false, nil
+	}
+	t.APIKey = value
+	t.Roles = operationRolesAgentApiKey[operationName]
+	rctx, err := s.sec.HandleAgentApiKey(ctx, operationName, t)
+	if errors.Is(err, ogenerrors.ErrSkipServerSecurity) {
+		return nil, false, nil
+	} else if err != nil {
+		return nil, false, err
+	}
+	return rctx, true, err
+}
+
 func (s *Server) securitySessionCookie(ctx context.Context, operationName OperationName, req *http.Request) (context.Context, bool, error) {
 	var t SessionCookie
 	const parameterName = "cybermedico_session"
@@ -96,10 +144,20 @@ func (s *Server) securitySessionCookie(ctx context.Context, operationName Operat
 
 // SecuritySource is provider of security values (tokens, passwords, etc.).
 type SecuritySource interface {
+	// AgentApiKey provides agentApiKey security value.
+	AgentApiKey(ctx context.Context, operationName OperationName) (AgentApiKey, error)
 	// SessionCookie provides sessionCookie security value.
 	SessionCookie(ctx context.Context, operationName OperationName) (SessionCookie, error)
 }
 
+func (s *Client) securityAgentApiKey(ctx context.Context, operationName OperationName, req *http.Request) error {
+	t, err := s.sec.AgentApiKey(ctx, operationName)
+	if err != nil {
+		return errors.Wrap(err, "security source \"AgentApiKey\"")
+	}
+	req.Header.Set("X-API-Key", t.APIKey)
+	return nil
+}
 func (s *Client) securitySessionCookie(ctx context.Context, operationName OperationName, req *http.Request) error {
 	t, err := s.sec.SessionCookie(ctx, operationName)
 	if err != nil {

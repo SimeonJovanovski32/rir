@@ -315,6 +315,29 @@ func (h DoctorsHandler) listDoctors(ctx context.Context) ([]DoctorRow, error) {
 	return doctors, nil
 }
 
+// getDoctor returns one doctor as listDoctors shows them.
+func (h DoctorsHandler) getDoctor(ctx context.Context, id string) (DoctorRow, error) {
+	rows, err := h.db.Query(ctx, `
+		SELECT p.id, p.display_name, p.specialization, p.workplace, p.available, f.provision
+		FROM doctor_profile p
+		LEFT JOIN doctor_financials f ON f.doctor_id = p.id
+		WHERE p.id = @id
+	`, pgx.NamedArgs{"id": id})
+	if err != nil {
+		return DoctorRow{}, fmt.Errorf("failed to query doctor: %w", err)
+	}
+
+	doctor, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[DoctorRow])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return DoctorRow{}, errDoctorNotFound
+	}
+	if err != nil {
+		return DoctorRow{}, fmt.Errorf("failed to read doctor: %w", err)
+	}
+
+	return doctor, nil
+}
+
 // setDoctorAvailability sets whether a doctor takes new consultations.
 func (h DoctorsHandler) setDoctorAvailability(ctx context.Context, id string, available bool) error {
 	tag, err := h.db.Exec(ctx, `

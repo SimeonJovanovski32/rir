@@ -119,19 +119,20 @@ Poti (vse `security: - agentApiKey: []`):
 
 | Pot | `operationId` → metoda | Odgovori |
 |---|---|---|
-| `GET /api/agent/doctors` | `agent_list_doctors` → `AgentListDoctors` | `200` `array` `AgentDoctor`, `401`, `403`, `default` |
-| `POST /api/agent/doctors/{id}/availability` | `agent_set_doctor_availability` → `AgentSetDoctorAvailability` | `200` `AgentDoctor`, `400`, `401`, `403`, `404`, `default` |
-| `POST /api/agent/doctors/{id}/provision` | `agent_change_doctor_provision` → `AgentChangeDoctorProvision` | `200` `AgentDoctor`, `400`, `401`, `403`, `404`, `default` |
+| `GET /api/agent/doctors` | `agent_list_doctors` → `AgentListDoctors` | `200` `array` `AgentDoctor`, `401`, `403`, `500` |
+| `POST /api/agent/doctors/{id}/availability` | `agent_set_doctor_availability` → `AgentSetDoctorAvailability` | `200` `AgentDoctor`, `400`, `401`, `403`, `404`, `500` |
+| `POST /api/agent/doctors/{id}/provision` | `agent_change_doctor_provision` → `AgentChangeDoctorProvision` | `200` `AgentDoctor`, `400`, `401`, `403`, `404`, `500` |
 
 - Telo `application/json`; `{id}` je `$ref: "#/components/parameters/UUID"`.
-- Vsi `4xx` z `ErrorResponse` (`{"error": string}`). `401` je dokumentiran, vrne pa ga `ErrorHandler` (security napaka ogen).
+- Vsi `4xx` in `500` z `ErrorResponse` (`{"error": string}`) prek skupnih odgovorov `AgentBadRequest`, `AgentUnauthorized`, `AgentForbidden`, `AgentNotFound`, `AgentInternalError`; brez HTML `default` (ogen kljub skupnim odgovorom ustvari tipe po operacijah, npr. `AgentChangeDoctorProvisionBadRequest`). `401` je dokumentiran, vrne pa ga `ErrorHandler` (security napaka ogen).
 - Uspešen POST vrne posodobljenega zdravnika, da agent vidi rezultat brez dodatnega klica.
 
 ## Avtentikacija – `auth.go`
 
 ```go
-// minAgentAPIKeyLength: a shorter configured key leaves the agent API disabled.
-const minAgentAPIKeyLength = 32
+// MinAgentAPIKeyLength: a shorter configured key leaves the agent API disabled.
+// Exported, because main.go uses it for the startup warning.
+const MinAgentAPIKeyLength = 32
 
 type AuthService struct {
 	SessionManager *scs.SessionManager
@@ -163,7 +164,7 @@ func (as *AuthService) callerFromContext(ctx context.Context) authorization.Call
 - `IsAllowed` kliče `callerFromContext` → `authorizer.IsAllowed`; za seje se nič ne spremeni.
 - `HandleAgentApiKey`: `checkAgentAPIKey(h.AuthService.agentAPIKey, t.APIKey)`; `false` → `errAgentKeyInvalid` (ogen ga ovije v `SecurityError`); `true` → `withAgentCaller(ctx)`. Ključ se nikoli ne logira.
 - Klicatelj `agent` ima `UserID: ""`; Rego zanj ne preverja lastništva.
-- `main.go`: `agentKey := os.Getenv("CYBERMEDICO_AGENT_API_KEY")`; če je krajši od `minAgentAPIKeyLength`, `log.Logger.Warn("agent API disabled: CYBERMEDICO_AGENT_API_KEY is not set or too short")` in v `NewAuthService` gre `""`.
+- `main.go`: `agentKey := os.Getenv("CYBERMEDICO_AGENT_API_KEY")`; če je krajši od `html.MinAgentAPIKeyLength`, `log.Logger.Warn("agent API disabled: CYBERMEDICO_AGENT_API_KEY is not set or too short")` in v `NewAuthService` gre `""`.
 
 ## Avtorizacija (Rego) – `authorization/policies/agent.rego`
 

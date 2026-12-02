@@ -54,34 +54,34 @@ Obnašanje HTML poti iz 001/002 se ne spremeni; obstoječi testi v `doctors_test
 
 ## Commit 3 – `feat: authenticate agents with an API key`
 
-- [ ] **T13** V `openapi.yml` dodaj `securitySchemes.agentApiKey` (`apiKey`, `header`, `X-API-Key`) in sheme `AgentDoctor` (`provision` `nullable`), `AgentAvailabilityRequest`, `AgentProvisionRequest` (`provision: integer` brez meja, `reason: string`, obe obvezni).
+- [x] **T13** V `openapi.yml` dodaj `securitySchemes.agentApiKey` (`apiKey`, `header`, `X-API-Key`) in sheme `AgentDoctor` (`provision` `nullable`), `AgentAvailabilityRequest`, `AgentProvisionRequest` (`provision: integer` brez meja, `reason: string`, obe obvezni).
   *Preveri:* `mise run generate` uspe; v `ogen/oas_security_gen.go` je `HandleAgentApiKey`.
-- [ ] **T14** Dodaj poti `GET /api/agent/doctors` (`agent_list_doctors`), `POST /api/agent/doctors/{id}/availability` (`agent_set_doctor_availability`), `POST /api/agent/doctors/{id}/provision` (`agent_change_doctor_provision`): samo `security: - agentApiKey: []`, telo `application/json`, odgovori `200`, `400`, `401`, `403`, `404` (z `ErrorResponse`), `default`.
+- [x] **T14** Dodaj poti `GET /api/agent/doctors` (`agent_list_doctors`), `POST /api/agent/doctors/{id}/availability` (`agent_set_doctor_availability`), `POST /api/agent/doctors/{id}/provision` (`agent_change_doctor_provision`): samo `security: - agentApiKey: []`, telo `application/json`, odgovori `200`, `400`, `401`, `403`, `404`, `500` (vsi napačni z `ErrorResponse`, brez HTML `default`).
   *Preveri:* `mise run generate` uspe; `go build ./...` pade zaradi manjkajočih metod – pričakovano.
-- [ ] **T15** V `auth_test.go` napiši tabelarični `TestCheckAgentAPIKey` (pravi ključ ✓; napačen, prazen, predpona, daljši, druge velike črke ✗; nastavljen `""` ali 31 znakov ✗ tudi ob enakem vnosu).
+- [x] **T15** V `auth_test.go` napiši tabelarični `TestCheckAgentAPIKey` (pravi ključ ✓; napačen, prazen, predpona, daljši, druge velike črke ✗; nastavljen `""` ali 31 znakov ✗ tudi ob enakem vnosu).
   *Preveri:* test se ne prevede.
-- [ ] **T16** V `auth.go` implementiraj `minAgentAPIKeyLength`, `checkAgentAPIKey` (SHA-256 + `subtle.ConstantTimeCompare`), polje `agentAPIKey` v `AuthService`, `NewAuthService(db, authorizer, agentAPIKey)`.
+- [x] **T16** V `auth.go` implementiraj `MinAgentAPIKeyLength` (izvožena, uporabi jo tudi `main.go`), `checkAgentAPIKey` (SHA-256 + `subtle.ConstantTimeCompare`), polje `agentAPIKey` v `AuthService`, `NewAuthService(db, authorizer, agentAPIKey)`.
   *Preveri:* `go test ./cmd/cybermedico/api/html/ -run TestCheckAgentAPIKey` zelen.
-- [ ] **T17** Dodaj `withAgentCaller`/`isAgentCaller`, `callerFromContext` in ga uporabi v `IsAllowed`; `HandleAgentApiKey` na `AuthHandler` (napaka → `errAgentKeyInvalid`, uspeh → kontekst z agentom; ključ nikoli v logu). Test `TestCallerFromContext`: agentni kontekst → `Role: "agent"`, `UserID: ""` brez dostopa do seje.
+- [x] **T17** Dodaj `withAgentCaller`/`isAgentCaller`, `callerFromContext` in ga uporabi v `IsAllowed`; `HandleAgentApiKey` na `AuthHandler` (napaka → `errAgentKeyInvalid`, uspeh → kontekst z agentom; ključ nikoli v logu). Test `TestCallerFromContext`: agentni kontekst → `Role: "agent"`, `UserID: ""` brez dostopa do seje.
   *Preveri:* `go test ./cmd/cybermedico/api/html/ -run TestCallerFromContext` zelen.
-- [ ] **T18** V `main.go` preberi `CYBERMEDICO_AGENT_API_KEY`; prekratek/prazen → `Warn` (brez vrednosti) in `""`; podaj v `NewAuthService`.
+- [x] **T18** V `main.go` preberi `CYBERMEDICO_AGENT_API_KEY`; prekratek/prazen → `Warn` (brez vrednosti) in `""`; podaj v `NewAuthService`.
   *Preveri:* `go vet ./cmd/cybermedico/` brez napak razen manjkajočih handlerjev.
-- [ ] **T19** V `errors/errors_test.go` napiši `TestAgentErrorHandler` (`httptest`): security napaka na `/api/agent/doctors` → `401`, `Content-Type: application/json`, `{"error": ...}`; ista napaka na `/dashboard` → `303` `/auth/login`; `DecodeRequestError` na agentni poti → `400` JSON; `errors.New("db down")` → `500` brez besedila *db down* v telesu.
+- [x] **T19** V `errors/errors_test.go` napiši `TestAgentErrorHandler` (`httptest`): security napaka na `/api/agent/doctors` → `401`, `Content-Type: application/json`, `{"error": ...}`; ista napaka na `/dashboard` → `303` `/auth/login`; `DecodeRequestError` na agentni poti → `400` JSON; `errors.New("db down")` → `500` brez besedila *db down* v telesu.
   *Preveri:* test se ne prevede ali pade.
-- [ ] **T20** V `errors.go` dodaj `agentAPIPrefix`, `agentError(err) (int, string)`, `writeJSONError` in vejo v `ErrorHandler` pred obstoječo logiko.
+- [x] **T20** V `errors.go` dodaj `agentAPIPrefix`, `agentError(err) (int, string)`, `writeJSONError` in vejo v `ErrorHandler` pred obstoječo logiko.
   *Preveri:* `go test ./cmd/cybermedico/api/errors/` zelen.
-- [ ] **T21** V `agent_doctors_test.go` napiši `TestToAgentDoctor` (vsa polja; `Provision nil` → `null` v JSON) in `TestProvisionErrorMessage` (ena napaka, obe napaki ločeni z `; `).
+- [x] **T21** V `agent_doctors_test.go` napiši `TestToAgentDoctor` (vsa polja; `Provision nil` → `null` v JSON) in `TestProvisionErrorMessage` (ena napaka, obe napaki ločeni z `; `).
   *Preveri:* test se ne prevede.
-- [ ] **T22** V `doctors.go` dodaj `getDoctor` (poizvedba iz `listDoctors` z `WHERE p.id = @id`, `ErrNoRows` → `errDoctorNotFound`). Ustvari `agent_doctors.go`: `toAgentDoctor`, `provisionErrorMessage`, `AgentListDoctors`, `AgentSetDoctorAvailability`, `AgentChangeDoctorProvision` po načrtu (najprej `IsAllowed` → `403`; validacija `checkProvisionChange` → `400`; `errDoctorNotFound` → `404`; uspeh → `getDoctor` → `200`; `Cache-Control: no-store`).
+- [x] **T22** V `doctors.go` dodaj `getDoctor` (poizvedba iz `listDoctors` z `WHERE p.id = @id`, `ErrNoRows` → `errDoctorNotFound`). Ustvari `agent_doctors.go`: `toAgentDoctor`, `provisionErrorMessage`, `AgentListDoctors`, `AgentSetDoctorAvailability`, `AgentChangeDoctorProvision` po načrtu (najprej `IsAllowed` → `403`; validacija `checkProvisionChange` → `400`; `errDoctorNotFound` → `404`; uspeh → `getDoctor` → `200`; `Cache-Control: no-store`).
   *Preveri:* `mise exec -- go build ./...` uspe; `go test ./cmd/cybermedico/api/html/` zelen.
-- [ ] **T23** Ročni test s `curl` (app teče z izvoženim ključem):
+- [x] **T23** Ročni test s `curl` (app teče z izvoženim ključem):
   - brez glave in z `X-API-Key: wrong` → `401` JSON;
   - `GET /api/agent/doctors` s pravim ključem → `200`, JSON seznam 4 zdravnikov s provizijo;
   - `POST .../provision` z `{"provision":101,"reason":"x"}` → `400` JSON; z `{"provision":"x"}` → `400`;
   - naključen UUID → `404`; `POST .../availability` `{"available":false}` → `200` z `available:false`, nato nazaj `true`;
   - piškotek seje admina brez ključa na `/api/agent/doctors` → `401`; s ključem na `/doctors` → `303` (agent ne dobi HTML strani).
   Stanje vrni na seed.
-- [ ] **T24** Končna kontrola (lint, Go testi, Rego testi, `mise run test:hurl`), nato commit (`openapi.yml`, `ogen/`, `auth.go`, `auth_test.go`, `errors.go`, `errors_test.go`, `main.go`, `agent_doctors.go`, `agent_doctors_test.go`).
+- [x] **T24** Končna kontrola (lint, Go testi, Rego testi, `mise run test:hurl`), nato commit (`openapi.yml`, `ogen/`, `auth.go`, `auth_test.go`, `errors.go`, `errors_test.go`, `main.go`, `agent_doctors.go`, `agent_doctors_test.go`).
 
 ## Commit 4 – `test: cover agent API key in hurl`
 

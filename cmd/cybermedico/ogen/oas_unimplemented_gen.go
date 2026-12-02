@@ -13,6 +13,33 @@ type UnimplementedHandler struct{}
 
 var _ Handler = UnimplementedHandler{}
 
+// AgentChangeDoctorProvision implements agent_change_doctor_provision operation.
+//
+// Change a doctor's provision; the doctor is emailed.
+//
+// POST /api/agent/doctors/{id}/provision
+func (UnimplementedHandler) AgentChangeDoctorProvision(ctx context.Context, req *AgentProvisionRequest, params AgentChangeDoctorProvisionParams) (r AgentChangeDoctorProvisionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// AgentListDoctors implements agent_list_doctors operation.
+//
+// List every doctor for a coding agent.
+//
+// GET /api/agent/doctors
+func (UnimplementedHandler) AgentListDoctors(ctx context.Context) (r AgentListDoctorsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// AgentSetDoctorAvailability implements agent_set_doctor_availability operation.
+//
+// Set whether a doctor takes new consultations.
+//
+// POST /api/agent/doctors/{id}/availability
+func (UnimplementedHandler) AgentSetDoctorAvailability(ctx context.Context, req *AgentAvailabilityRequest, params AgentSetDoctorAvailabilityParams) (r AgentSetDoctorAvailabilityRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ConsultationAnswerForm implements consultation_answer_form operation.
 //
 // GET /consultations/{id}/answer

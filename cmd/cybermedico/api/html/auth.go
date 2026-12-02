@@ -3,6 +3,8 @@ package html
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"net/http"
 	"time"
@@ -33,21 +35,72 @@ const (
 
 var errNotLoggedIn = errors.New("user not found in session")
 
+// errAgentKeyInvalid is returned for a missing or wrong agent API key; the error
+// handler answers it with 401.
+var errAgentKeyInvalid = errors.New("missing or invalid agent API key")
+
+// AgentRole is the role of a caller with the agent API key (spec 003).
+const AgentRole = "agent"
+
+// MinAgentAPIKeyLength is the shortest agent API key that is accepted; with a
+// shorter or no CYBERMEDICO_AGENT_API_KEY the agent API stays disabled.
+const MinAgentAPIKeyLength = 32
+
 type AuthService struct {
 	SessionManager *scs.SessionManager
 	authorizer     authorization.Authorizer
+	// agentAPIKey is the key coding agents send in X-API-Key; empty disables
+	// the agent API.
+	agentAPIKey string
 }
 
 func (as *AuthService) IsAllowed(ctx context.Context, operationID string, target authorization.Target) (bool, error) {
+	return as.authorizer.IsAllowed(ctx, operationID, as.callerFromContext(ctx), target)
+}
+
+// callerFromContext returns the agent when the security handler let one in,
+// otherwise the user from the session.
+func (as *AuthService) callerFromContext(ctx context.Context) authorization.Caller {
+	if isAgentCaller(ctx) {
+		return authorization.Caller{Role: AgentRole}
+	}
+
 	role, ok := as.SessionManager.Get(ctx, SessionKeyRoles).(string)
 	if !ok {
 		role = ""
 	}
 
-	return as.authorizer.IsAllowed(ctx, operationID, authorization.Caller{
+	return authorization.Caller{
 		UserID: as.SessionManager.GetString(ctx, SessionKeyUserID),
 		Role:   role,
-	}, target)
+	}
+}
+
+type agentCallerKey struct{}
+
+// withAgentCaller marks the request as coming from a coding agent with a valid key.
+func withAgentCaller(ctx context.Context) context.Context {
+	return context.WithValue(ctx, agentCallerKey{}, true)
+}
+
+func isAgentCaller(ctx context.Context) bool {
+	agent, _ := ctx.Value(agentCallerKey{}).(bool)
+
+	return agent
+}
+
+// checkAgentAPIKey reports whether provided is the configured agent API key.
+// Both are hashed first, so the comparison takes the same time whatever the
+// lengths and contents; no usable configured key refuses everything.
+func checkAgentAPIKey(configured, provided string) bool {
+	if len(configured) < MinAgentAPIKeyLength {
+		return false
+	}
+
+	want := sha256.Sum256([]byte(configured))
+	got := sha256.Sum256([]byte(provided))
+
+	return subtle.ConstantTimeCompare(want[:], got[:]) == 1
 }
 
 type AuthHandler struct {
@@ -62,7 +115,9 @@ func NewAuthHandler(db *pgxpool.Pool, authService *AuthService) AuthHandler {
 	}
 }
 
-func NewAuthService(db *pgxpool.Pool, authorizer authorization.Authorizer) (*AuthService, error) {
+// NewAuthService sets up sessions and authorization. agentAPIKey is the key for
+// the agent API, or "" to leave it disabled.
+func NewAuthService(db *pgxpool.Pool, authorizer authorization.Authorizer, agentAPIKey string) (*AuthService, error) {
 	sessionManager := scs.New()
 	sessionManager.Store = pgxstore.New(db)
 	sessionManager.Lifetime = 24 * time.Hour
@@ -72,6 +127,7 @@ func NewAuthService(db *pgxpool.Pool, authorizer authorization.Authorizer) (*Aut
 	return &AuthService{
 		SessionManager: sessionManager,
 		authorizer:     authorizer,
+		agentAPIKey:    agentAPIKey,
 	}, nil
 }
 
@@ -143,6 +199,17 @@ func (h AuthHandler) HandleSessionCookie(ctx context.Context, operationName api.
 	}
 
 	return ctx, nil
+}
+
+// HandleAgentApiKey lets a request with the agent API key in X-API-Key through
+// as the agent role; what the agent may do is then up to the Rego policies.
+// The key itself is never logged.
+func (h AuthHandler) HandleAgentApiKey(ctx context.Context, operationName api.OperationName, t api.AgentApiKey) (context.Context, error) {
+	if !checkAgentAPIKey(h.AuthService.agentAPIKey, t.APIKey) {
+		return ctx, errAgentKeyInvalid
+	}
+
+	return withAgentCaller(ctx), nil
 }
 
 // --- login page ---
