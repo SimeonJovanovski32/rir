@@ -46,3 +46,19 @@ test_anonymous_cannot_change_doctor_availability if {
 test_unknown_role_cannot_change_doctor_availability if {
 	not policies.allow with input as request("change_doctor_availability", {"UserID": "x", "Role": "nurse"}, no_target)
 }
+
+test_admin_changes_provision if {
+	policies.allow with input as request("change_provision", admin, no_target)
+}
+
+test_doctor_cannot_change_provision if {
+	not policies.allow with input as request("change_provision", doctor, no_target)
+}
+
+test_anonymous_cannot_change_provision if {
+	not policies.allow with input as request("change_provision", anonymous, no_target)
+}
+
+test_unknown_role_cannot_change_provision if {
+	not policies.allow with input as request("change_provision", {"UserID": "x", "Role": "nurse"}, no_target)
+}

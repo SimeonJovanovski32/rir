@@ -43,6 +43,8 @@ var operationRolesSessionCookie = map[string][]string{
 	ConsultationsVideoFormOperation:     []string{},
 	DashboardOperation:                  []string{},
 	DoctorAvailabilitySubmitOperation:   []string{},
+	DoctorProvisionFormOperation:        []string{},
+	DoctorProvisionSubmitOperation:      []string{},
 	DoctorsFormOperation:                []string{},
 	LogoutOperation:                     []string{},
 	WidgetOperation:                     []string{},

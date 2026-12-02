@@ -37,6 +37,14 @@ type DoctorAvailabilitySubmitRes interface {
 	doctorAvailabilitySubmitRes()
 }
 
+type DoctorProvisionFormRes interface {
+	doctorProvisionFormRes()
+}
+
+type DoctorProvisionSubmitRes interface {
+	doctorProvisionSubmitRes()
+}
+
 type DoctorsFormRes interface {
 	doctorsFormRes()
 }

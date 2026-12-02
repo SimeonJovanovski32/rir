@@ -430,6 +430,45 @@ paths:
           $ref: "#/components/responses/303"
         "default":
           $ref: "#/components/responses/default"
+  /doctors/{id}/provision:
+    get:
+      security:
+        - sessionCookie: []
+      operationId: doctor_provision_form
+      parameters:
+        - $ref: "#/components/parameters/UUID"
+      responses:
+        "200":
+          $ref: "#/components/responses/200"
+        "default":
+          $ref: "#/components/responses/default"
+    post:
+      security:
+        - sessionCookie: []
+      operationId: doctor_provision_submit
+      parameters:
+        - $ref: "#/components/parameters/UUID"
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              # Strings and not required on purpose: the handler validates both,
+              # so "12.5" or an empty field shows the form with a message
+              # instead of an error page.
+              type: object
+              properties:
+                provision:
+                  type: string
+                reason:
+                  type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/200"
+        "303":
+          $ref: "#/components/responses/303"
+        "default":
+          $ref: "#/components/responses/default"
 components:
   schemas:
     # Nothing is required here on purpose: the handler validates the fields, so a

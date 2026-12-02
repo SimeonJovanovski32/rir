@@ -473,7 +473,30 @@ func Dashboard(d DashboardData, upcomingConsultations []UpcomingConsultations) t
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</article></div></div></div></div><script>\n        document.addEventListener(\"DOMContentLoaded\", function() {\n            const grid = GridStack.init({\n                column: 4,\n                staticGrid: true,\n                // float:true disables upward gravity so each item stays at its\n                // declared gs-y. Without it, items are compacted up to fill gaps\n                // and the bar widget (emitted before the static panels) floats\n                // above Upcoming despite its higher y.\n                float: true,\n                margin: '1rem',\n                cellHeight: '15rem',\n                columnOpts: {\n                    columnMax: 4,\n                    breakpoints: [{ w: 768, c: 1 }]\n                }\n            });\n        })\n        </script>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "</article></div></div></div>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			if d.ShowProvision {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 43, " <div class=\"grid-stack-item\" gs-x=\"3\" gs-y=\"3\" gs-w=\"1\" gs-h=\"1\"><div class=\"grid-stack-item-content\" style=\"display:flex;flex-direction:column;overflow:hidden;\"><div style=\"flex:1;min-height:0;\"><article style=\"height:100%;margin:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center\"><div style=\"text-align: center;\"><h2 style=\"margin-bottom:0.1rem\">")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var23 string
+				templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs(d.Provision)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `cmd/cybermedico/api/html/dashboard.templ`, Line: 150, Col: 82}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 44, "</h2><small>Your provision</small><div style=\"margin-top:0.4rem;font-size:0.8rem\"><small style=\"color:var(--pico-muted-color)\">Set by the administrator</small></div></div></article></div></div></div>")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 45, "</div><script>\n        document.addEventListener(\"DOMContentLoaded\", function() {\n            const grid = GridStack.init({\n                column: 4,\n                staticGrid: true,\n                // float:true disables upward gravity so each item stays at its\n                // declared gs-y. Without it, items are compacted up to fill gaps\n                // and the bar widget (emitted before the static panels) floats\n                // above Upcoming despite its higher y.\n                float: true,\n                margin: '1rem',\n                cellHeight: '15rem',\n                columnOpts: {\n                    columnMax: 4,\n                    breakpoints: [{ w: 768, c: 1 }]\n                }\n            });\n        })\n        </script>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

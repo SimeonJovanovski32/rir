@@ -256,6 +256,8 @@ func (*DefaultStatusCode) consultationsFormRes()          {}
 func (*DefaultStatusCode) consultationsVideoFormRes()     {}
 func (*DefaultStatusCode) dashboardRes()                  {}
 func (*DefaultStatusCode) doctorAvailabilitySubmitRes()   {}
+func (*DefaultStatusCode) doctorProvisionFormRes()        {}
+func (*DefaultStatusCode) doctorProvisionSubmitRes()      {}
 func (*DefaultStatusCode) doctorsFormRes()                {}
 func (*DefaultStatusCode) loginRes()                      {}
 func (*DefaultStatusCode) loginSubmitRes()                {}
@@ -288,6 +290,31 @@ func (s *DoctorAvailabilitySubmitReq) GetAvailable() bool {
 // SetAvailable sets the value of Available.
 func (s *DoctorAvailabilitySubmitReq) SetAvailable(val bool) {
 	s.Available = val
+}
+
+type DoctorProvisionSubmitReq struct {
+	Provision OptString `json:"provision"`
+	Reason    OptString `json:"reason"`
+}
+
+// GetProvision returns the value of Provision.
+func (s *DoctorProvisionSubmitReq) GetProvision() OptString {
+	return s.Provision
+}
+
+// GetReason returns the value of Reason.
+func (s *DoctorProvisionSubmitReq) GetReason() OptString {
+	return s.Reason
+}
+
+// SetProvision sets the value of Provision.
+func (s *DoctorProvisionSubmitReq) SetProvision(val OptString) {
+	s.Provision = val
+}
+
+// SetReason sets the value of Reason.
+func (s *DoctorProvisionSubmitReq) SetReason(val OptString) {
+	s.Reason = val
 }
 
 // Ref: #/components/schemas/ErrorResponse
@@ -498,6 +525,8 @@ func (*R200) consultationScheduleSubmitRes() {}
 func (*R200) consultationsFormRes()          {}
 func (*R200) consultationsVideoFormRes()     {}
 func (*R200) dashboardRes()                  {}
+func (*R200) doctorProvisionFormRes()        {}
+func (*R200) doctorProvisionSubmitRes()      {}
 func (*R200) doctorsFormRes()                {}
 func (*R200) loginRes()                      {}
 func (*R200) loginSubmitRes()                {}
@@ -543,6 +572,7 @@ func (s *R303) SetSetCookie(val OptString) {
 
 func (*R303) consultationScheduleSubmitRes() {}
 func (*R303) doctorAvailabilitySubmitRes()   {}
+func (*R303) doctorProvisionSubmitRes()      {}
 func (*R303) loginSubmitRes()                {}
 func (*R303) logoutRes()                     {}
 func (*R303) themesRes()                     {}

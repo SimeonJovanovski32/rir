@@ -44,6 +44,14 @@ type Handler interface {
 	//
 	// POST /doctors/{id}/availability
 	DoctorAvailabilitySubmit(ctx context.Context, req *DoctorAvailabilitySubmitReq, params DoctorAvailabilitySubmitParams) (DoctorAvailabilitySubmitRes, error)
+	// DoctorProvisionForm implements doctor_provision_form operation.
+	//
+	// GET /doctors/{id}/provision
+	DoctorProvisionForm(ctx context.Context, params DoctorProvisionFormParams) (DoctorProvisionFormRes, error)
+	// DoctorProvisionSubmit implements doctor_provision_submit operation.
+	//
+	// POST /doctors/{id}/provision
+	DoctorProvisionSubmit(ctx context.Context, req *DoctorProvisionSubmitReq, params DoctorProvisionSubmitParams) (DoctorProvisionSubmitRes, error)
 	// DoctorsForm implements doctors_form operation.
 	//
 	// GET /doctors

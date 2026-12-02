@@ -1,0 +1,68 @@
+package html
+
+import (
+	"cybermedico/components"
+	"cybermedico/layouts"
+	"fmt"
+	"strconv"
+)
+
+// DoctorProvisionPage is the admin's form to change a doctor's provision, with
+// the fields from wireframe 06. The browser limits are only a help; the server
+// checks the values again.
+templ DoctorProvisionPage(f ProvisionForm) {
+	@layouts.Dashboard(nil) {
+		@components.HeadingGroup(components.Config{
+			Description: "Change the doctor's provision. The doctor is notified by email with the reason.",
+			Breadcrumbs: []components.Breadcrumb{
+				{Title: "Doctors", URL: "/doctors"},
+				{Title: f.DoctorName},
+				{Title: "Change provision"},
+			},
+		})
+		<article>
+			<p>Current provision: <strong>{ strconv.Itoa(f.CurrentProvision) } %</strong></p>
+			<form method="POST" action={ templ.SafeURL(fmt.Sprintf("/doctors/%s/provision", f.DoctorID)) }>
+				<label>
+					Provide a reason for changing the provision
+					<textarea
+						name="reason"
+						placeholder="e.g. new contract terms"
+						rows="4"
+						maxlength={ strconv.Itoa(maxProvisionReasonLength) }
+						required
+						if f.Errors.Reason != "" {
+							aria-invalid="true"
+						}
+					>{ f.Reason }</textarea>
+					if f.Errors.Reason != "" {
+						<small>{ f.Errors.Reason }</small>
+					}
+				</label>
+				<label>
+					New provision value (%)
+					<input
+						type="number"
+						name="provision"
+						min="0"
+						max="100"
+						step="1"
+						value={ f.Provision }
+						required
+						if f.Errors.Provision != "" {
+							aria-invalid="true"
+						}
+					/>
+					if f.Errors.Provision != "" {
+						<small>{ f.Errors.Provision }</small>
+					}
+				</label>
+				<p><small>The doctor will be notified by email.</small></p>
+				<div style="display: flex; align-items: center; gap: 1rem;">
+					<button type="submit" style="margin: 0;">Save and submit</button>
+					<a href="/doctors">Cancel</a>
+				</div>
+			</form>
+		</article>
+	}
+}

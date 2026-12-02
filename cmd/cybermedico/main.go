@@ -405,6 +405,7 @@ func initializeRiver(ctx context.Context, dbPool *pgxpool.Pool, mailer *email.Em
 	river.AddWorker(riverWorkers, workers.NewVideoCallReminderWorker(dbPool, mailer, videoURLBuilder, log.Logger))
 	river.AddWorker(riverWorkers, workers.NewConsultationSignatureWorker(dbPool, storageService, keyCipher, log.Logger))
 	river.AddWorker(riverWorkers, workers.NewDoctorDeadlineReminderWorker(dbPool, mailer, videoURLBuilder.BaseURL, log.Logger))
+	river.AddWorker(riverWorkers, workers.NewDoctorProvisionEmailWorker(dbPool, mailer, videoURLBuilder.BaseURL, log.Logger))
 	river.AddWorker(riverWorkers, workers.NewWrittenNotAttendedWorker(dbPool, log.Logger))
 	river.AddWorker(riverWorkers, workers.NewVideoUnscheduledNotAttendedWorker(dbPool, log.Logger))
 	river.AddWorker(riverWorkers, workers.NewVideoScheduledNotAttendedWorker(dbPool, log.Logger))
@@ -480,7 +481,7 @@ func initializeHTMLServer(dbPool *pgxpool.Pool, authService *html.AuthService, s
 		html.NewConsultationsHandler(dbPool, authService, storageService, riverClient),
 		html.NewVideoPageHandler(dbPool, authService, videoURLBuilder.JoinSecret),
 		html.NewICEHandler(initializeTURNConfig(), videoAuthorize),
-		html.NewDoctorsHandler(authService, dbPool),
+		html.NewDoctorsHandler(authService, dbPool, riverClient),
 	},
 		authHandler,
 		ogen.WithErrorHandler(errors.ErrorHandler),

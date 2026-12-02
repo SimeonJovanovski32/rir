@@ -1,0 +1,41 @@
+package email_templates
+
+import "strconv"
+
+// ProvisionChange tells a doctor their provision was changed and why.
+type ProvisionChange struct {
+	DoctorName   string
+	OldProvision int
+	NewProvision int
+	// Reason is the administrator's explanation, shown as plain text.
+	Reason string
+	// Link is the doctor's dashboard, where the provision is shown.
+	Link string
+}
+
+func percent(p int) string {
+	return strconv.Itoa(p) + " %"
+}
+
+templ DoctorProvisionChanged(c ProvisionChange) {
+	@EmailHead("Your provision has been changed", "en") {
+		<div class="title">Your provision has been changed</div>
+		<div class="content">
+			<p>Dear <strong>{ c.DoctorName }</strong>,</p>
+			<p>The administrator changed your provision on the <strong>CyberMedico</strong> platform.</p>
+		</div>
+		<div class="info-box">
+			<p><strong>Previous provision:</strong> { percent(c.OldProvision) }</p>
+			<p><strong>New provision:</strong> { percent(c.NewProvision) }</p>
+		</div>
+		<div class="content">
+			<p><strong>Reason for the change:</strong></p>
+		</div>
+		<div class="opinion-box">{ c.Reason }</div>
+		<div class="button-wrapper">
+			<a href={ templ.SafeURL(c.Link) } class="button">Open your dashboard</a>
+		</div>
+		@EmailHelper()
+		@EmailFooter()
+	}
+}

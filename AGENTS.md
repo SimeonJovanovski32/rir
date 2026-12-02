@@ -30,6 +30,14 @@ Ni ločenega frontenda: strani izriše isti Go strežnik (ADR 0001, 0002).
 
 Lokalni računi: `admin@cybermedico.com`, `dr.carter@cybermedico.com` (geslo `cybermedico-dev`, TOTP skrivnost na vrhu `resources/config/cybermedico/compose.sql`). Samo za razvoj.
 
+## Zagon aplikacije in ročno testiranje
+
+- Za ročne naloge v `tasks.md` (npr. dim test, zagon workerja) in `mise run test:hurl` mora teči `mise run develop` (`http://localhost:8080`). Preveri z `curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/`.
+- Če aplikacija ne more zagnati baze, ker so vrata `5432` zasedena (npr. vsebnik iz drugega projekta), **tujih vsebnikov ne ustavljaj sam** – vprašaj uporabnika, naj jih ustavi ali dovoli ustavitev.
+- Za ročni preizkus kot admin ali zdravnik uporabi zgornje razvojne račune: `POST /auth/login` (`email`, `password`), nato `POST /auth/2fa` (`totp_code`, izračunan iz TOTP skrivnosti v `resources/config/cybermedico/compose.sql`), piškotke hrani v datoteki v scratchpadu in jo po testu izbriši. Ta skrivnost velja **samo lokalno**, nikoli v produkciji ali zunaj razvojnega okolja.
+- Poslana e-pošta je v Mailpitu na `http://localhost:8025` (API: `/api/v1/messages`).
+- Po ročnem testu vrni podatke v prvotno stanje (npr. spremenjene vrednosti nazaj na seed) in uporabniku povej, kaj je ostalo drugače (npr. dodatna e-pošta, stranski stolpci).
+
 ## Struktura
 
 ```

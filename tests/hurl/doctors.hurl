@@ -78,3 +78,18 @@ GET {{host}}/
 HTTP 200
 [Asserts]
 body contains "Dr. Emily Carter"
+
+# The change provision form needs a login
+GET {{host}}/doctors/22222222-2222-2222-2222-222222222221/provision
+HTTP 303
+[Asserts]
+header "Location" == "/auth/login"
+
+# So does saving a provision change
+POST {{host}}/doctors/22222222-2222-2222-2222-222222222221/provision
+[Form]
+provision: 50
+reason: test
+HTTP 303
+[Asserts]
+header "Location" == "/auth/login"

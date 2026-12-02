@@ -15,6 +15,8 @@ const (
 	ConsultationsVideoFormOperation     OperationName = "ConsultationsVideoForm"
 	DashboardOperation                  OperationName = "Dashboard"
 	DoctorAvailabilitySubmitOperation   OperationName = "DoctorAvailabilitySubmit"
+	DoctorProvisionFormOperation        OperationName = "DoctorProvisionForm"
+	DoctorProvisionSubmitOperation      OperationName = "DoctorProvisionSubmit"
 	DoctorsFormOperation                OperationName = "DoctorsForm"
 	LoginOperation                      OperationName = "Login"
 	LoginSubmitOperation                OperationName = "LoginSubmit"

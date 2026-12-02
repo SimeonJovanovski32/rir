@@ -76,6 +76,20 @@ func (UnimplementedHandler) DoctorAvailabilitySubmit(ctx context.Context, req *D
 	return r, ht.ErrNotImplemented
 }
 
+// DoctorProvisionForm implements doctor_provision_form operation.
+//
+// GET /doctors/{id}/provision
+func (UnimplementedHandler) DoctorProvisionForm(ctx context.Context, params DoctorProvisionFormParams) (r DoctorProvisionFormRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// DoctorProvisionSubmit implements doctor_provision_submit operation.
+//
+// POST /doctors/{id}/provision
+func (UnimplementedHandler) DoctorProvisionSubmit(ctx context.Context, req *DoctorProvisionSubmitReq, params DoctorProvisionSubmitParams) (r DoctorProvisionSubmitRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // DoctorsForm implements doctors_form operation.
 //
 // GET /doctors

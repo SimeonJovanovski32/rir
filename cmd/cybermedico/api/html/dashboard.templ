@@ -140,6 +140,24 @@ templ Dashboard(d DashboardData, upcomingConsultations []UpcomingConsultations) 
                     </div>
                 </div>
             </div>
+            if d.ShowProvision {
+                // Read only: the admin changes the provision (spec 002).
+                <div class="grid-stack-item" gs-x="3" gs-y="3" gs-w="1" gs-h="1">
+                    <div class="grid-stack-item-content" style="display:flex;flex-direction:column;overflow:hidden;">
+                        <div style="flex:1;min-height:0;">
+                            <article style="height:100%;margin:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center">
+                                <div style="text-align: center;">
+                                    <h2 style="margin-bottom:0.1rem">{ d.Provision }</h2>
+                                    <small>Your provision</small>
+                                    <div style="margin-top:0.4rem;font-size:0.8rem">
+                                        <small style="color:var(--pico-muted-color)">Set by the administrator</small>
+                                    </div>
+                                </div>
+                            </article>
+                        </div>
+                    </div>
+                </div>
+            }
             // Row 3 — the bottom-row bar chart (Consultations per Doctor for admins,
             // My Consultations by Status for doctors) is a role-scoped dashboard
             // widget seeded in compose.sql; it renders via the widget loop above.

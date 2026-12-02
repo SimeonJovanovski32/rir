@@ -3,6 +3,7 @@ package html
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -36,6 +37,10 @@ type DashboardData struct {
 	SecondaryStatLabel string
 	SecondaryStatValue string
 	SecondaryStatError string
+	// ShowProvision is set for doctors only; the panel shows their provision
+	// without a way to change it (spec 002).
+	ShowProvision bool
+	Provision     string
 }
 
 // RevenueSummary backs the revenue panel: the current month's total plus a
@@ -140,6 +145,16 @@ func (h DashboardHandler) Dashboard(ctx context.Context) (api.DashboardRes, erro
 		MonthlyRevenue:     monthlyRevenue,
 		SecondaryStatLabel: secondaryLabel,
 		SecondaryStatValue: secondaryValue,
+	}
+	if role == "doctor" {
+		data.ShowProvision = true
+		provision, err := h.fetchProvision(ctx, userID)
+		if err != nil {
+			log.Logger.ErrorContext(ctx, "dashboard provision fetch error", "error", err)
+			data.Provision = "—"
+		} else {
+			data.Provision = formatProvision(provision)
+		}
 	}
 	if monthlyRevenueErr != nil {
 		data.MonthlyRevenueError = monthlyRevenueErr.Error()
@@ -260,4 +275,21 @@ func (h DashboardHandler) fetchSecondaryStat(ctx context.Context, role, userID s
 	default:
 		return "", "", fmt.Errorf("secondary stat: unauthorized role: %s", role)
 	}
+}
+
+// fetchProvision reads the doctor's own provision; nil means the doctor has no
+// financial details yet.
+func (h DashboardHandler) fetchProvision(ctx context.Context, userID string) (*int, error) {
+	var provision int
+	err := h.db.QueryRow(ctx, `
+		SELECT provision FROM doctor_financials WHERE doctor_id = @user_id
+	`, pgx.NamedArgs{"user_id": userID}).Scan(&provision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("provision: %w", err)
+	}
+
+	return &provision, nil
 }

@@ -26,6 +26,7 @@ templ DoctorsPage(doctors []DoctorRow) {
 							<th>Name</th>
 							<th>Specialization</th>
 							<th>Workplace</th>
+							<th>Provision</th>
 							<th>Status</th>
 							<th>Action</th>
 						</tr>
@@ -37,6 +38,7 @@ templ DoctorsPage(doctors []DoctorRow) {
 								<td>{ doctor.DisplayName }</td>
 								<td>{ doctor.Specialization }</td>
 								<td>{ doctor.Workplace }</td>
+								<td>{ formatProvision(doctor.Provision) }</td>
 								<td>
 									if doctor.Available {
 										<span class="badge-true">{ availabilityLabel(doctor.Available) }</span>
@@ -45,10 +47,16 @@ templ DoctorsPage(doctors []DoctorRow) {
 									}
 								</td>
 								<td>
-									<form method="POST" action={ templ.SafeURL(fmt.Sprintf("/doctors/%s/availability", doctor.ID)) } style="margin: 0;">
-										<input type="hidden" name="available" value={ next }/>
-										<button type="submit" class="outline" style="margin: 0;">{ label }</button>
-									</form>
+									<div style="display: flex; align-items: center; gap: 1rem;">
+										<form method="POST" action={ templ.SafeURL(fmt.Sprintf("/doctors/%s/availability", doctor.ID)) } style="margin: 0;">
+											<input type="hidden" name="available" value={ next }/>
+											<button type="submit" class="outline" style="margin: 0;">{ label }</button>
+										</form>
+										// Without financial details there is no provision to change.
+										if doctor.Provision != nil {
+											<a href={ templ.SafeURL(fmt.Sprintf("/doctors/%s/provision", doctor.ID)) }>Change provision</a>
+										}
+									</div>
 								</td>
 							</tr>
 						}
