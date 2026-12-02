@@ -8,7 +8,7 @@
 Dva dela:
 
 1. **Backend (Go)** dobi majhen JSON vmesnik pod `/api/agent/` za kodirnega agenta. Avtentikacija je nova varnostna shema `agentApiKey` (glava `X-API-Key`), ki jo obdela **obstoječi** ogen security handler (`AuthHandler`). Veljaven ključ v kontekst zapiše klicatelja z vlogo `agent`; `AuthService.IsAllowed` ga preda OPA kot vsako drugo vlogo, Rego pa agentne operacije dovoli samo vlogi `agent`. Branje seznama, sprememba razpoložljivosti in sprememba provizije uporabljajo **isto kodo** kot HTML poti iz 001 in 002 (izločene pomožne funkcije v `doctors.go`), zato ostaneta validacija in e-pošta ob spremembi provizije enaki.
-2. **MCP strežnik (Python)** v `mcp-server/`: FastMCP (uradni SDK `mcp`) s tremi orodji in enim virom, HTTP klici z `httpx`, validacija argumentov s pydantic (`Annotated[..., Field(...)]`), tako da neveljaven vhod zavrne že SDK, preden gre zahtevek na backend. Poverilnice samo iz okoljskih spremenljivk.
+2. **MCP strežnik (Python)** v `mcp-server/`: `MCPServer` iz uradnega SDK `mcp` 2.x (v 2.x preimenovan FastMCP; `mcp.server.fastmcp` ne obstaja več, odločitev uporabnika ob implementaciji) s tremi orodji in enim virom, HTTP klici z `httpx`, validacija argumentov s pydantic (`Annotated[..., Field(...)]`), tako da neveljaven vhod zavrne že SDK, preden gre zahtevek na backend. Poverilnice samo iz okoljskih spremenljivk.
 
 Odločitve:
 
@@ -266,9 +266,10 @@ func agentError(err error) (int, string)
 
 ```
 mcp-server/
-  server.py          FastMCP("cybermedico"), orodja, vir, mcp.run() (stdio)
+  server.py          MCPServer("cybermedico"), orodja, vir, mcp.run() (stdio)
   client.py          CyberMedicoClient (httpx), BackendError, config iz okolja
-  requirements.txt
+  requirements.txt   mcp==2.3.0, httpx==0.29.0, pydantic==2.14.4, pytest==9.2.0
+  pytest.ini         pythonpath = . (server.py, client.py niso paket)
   tests/
     test_tools.py
   README.md

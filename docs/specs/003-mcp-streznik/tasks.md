@@ -93,18 +93,19 @@ Obnašanje HTML poti iz 001/002 se ne spremeni; obstoječi testi v `doctors_test
 
 ## Commit 5 – `feat: add CyberMedico MCP server`
 
-- [ ] **T28** `.gitignore`: dodaj `mcp-server/.venv/`, `__pycache__/`, `.pytest_cache/`. Ustvari venv: `python3.14 -m venv mcp-server/.venv`.
+- [x] **T28** `.gitignore`: dodaj `mcp-server/.venv/`, `__pycache__/`, `.pytest_cache/`. Ustvari venv: `python3.14 -m venv mcp-server/.venv`.
   *Preveri:* `git status` ne prikaže `.venv`.
-- [ ] **T29** Ustvari `mcp-server/requirements.txt` (`mcp`, `httpx`, `pydantic`, `pytest`), namesti `mcp-server/.venv/bin/pip install -r mcp-server/requirements.txt` in zapiši točne nameščene različice (`==`).
+- [x] **T29** Ustvari `mcp-server/requirements.txt` (`mcp`, `httpx`, `pydantic`, `pytest`), namesti `mcp-server/.venv/bin/pip install -r mcp-server/requirements.txt` in zapiši točne nameščene različice (`==`).
   *Preveri:* `mcp-server/.venv/bin/python -c "import mcp, httpx, pydantic"` uspe.
-- [ ] **T30** Ustvari `mcp-server/client.py`: `ConfigError`, `BackendError`, `load_config()`, `CyberMedicoClient` (`httpx.AsyncClient`, glava `X-API-Key`, timeout 10 s, neobvezen `transport`), metode za tri poti, preslikava `{"error"}` v `BackendError`.
+- [x] **T30** Ustvari `mcp-server/client.py`: `ConfigError`, `BackendError`, `load_config()`, `CyberMedicoClient` (`httpx.AsyncClient`, glava `X-API-Key`, timeout 10 s, neobvezen `transport`), metode za tri poti, preslikava `{"error"}` v `BackendError`.
   *Preveri:* `python -c "import client"` iz `mcp-server/` uspe.
-- [ ] **T31** Ustvari `mcp-server/server.py`: `FastMCP("cybermedico")`, `get_client()`, orodja `list_doctors`, `set_doctor_availability`, `change_doctor_provision` z `Annotated` + `Field`/`StringConstraints` in docstringi; napake → `ToolError`; vir `cybermedico://data-model` iz `docs/03-podatkovni-model.md`; `mcp.run()` (stdio).
+- [x] **T31** Ustvari `mcp-server/server.py`: `MCPServer("cybermedico")` (FastMCP v `mcp` 2.x), `get_client()`, orodja `list_doctors`, `set_doctor_availability`, `change_doctor_provision` z `Annotated` + `Field`/`StringConstraints` in docstringi; napake → `ToolError`; vir `cybermedico://data-model` iz `docs/03-podatkovni-model.md`; `mcp.run()` (stdio).
   *Preveri:* `mcp-server/.venv/bin/python mcp-server/server.py` se zažene in čaka na stdio (prekini s Ctrl+C).
-- [ ] **T32** Napiši `mcp-server/tests/test_tools.py` (`pytest.mark.anyio`, `httpx.MockTransport`, `monkeypatch` za `get_client` in okolje) s primeri iz tabele v načrtu: neveljavne vrednosti (`101`, `-1`, `12.5`, `"25"`, prazen/presledki/1001 znakov razlog, `doctor_id="abc"`) → `ToolError` in 0 zahtevkov; veljaven vhod → en pravilen zahtevek z glavo in telesom; filter `available`; backend `400` → `ToolError` s sporočilom; manjkajoč ključ; `list_tools()` vsebuje opise in `minimum`/`maximum`.
+- [x] **T32** Napiši `mcp-server/tests/test_tools.py` (`pytest.mark.anyio`, `httpx.MockTransport`, `monkeypatch` za `get_client` in okolje) s primeri iz tabele v načrtu: neveljavne vrednosti (`101`, `-1`, `12.5`, `"25"`, prazen/presledki/1001 znakov razlog, `doctor_id="abc"`) → `ToolError` in 0 zahtevkov; veljaven vhod → en pravilen zahtevek z glavo in telesom; filter `available`; backend `400` → `ToolError` s sporočilom; manjkajoč ključ; `list_tools()` vsebuje opise in `minimum`/`maximum`.
   *Preveri:* `mcp-server/.venv/bin/python -m pytest mcp-server/tests -v` zelen.
 - [ ] **T33** Ročni test z MCP Inspector ali kratkim skriptom prek stdio proti zagnani aplikaciji: `list_doctors` vrne 4 zdravnike, `change_doctor_provision` s `101` zavrnjen brez zahtevka v logu aplikacije.
-- [ ] **T34** Končna kontrola (lint, Go testi, Rego testi, pytest), `git grep -F "$CYBERMEDICO_AGENT_API_KEY"` prazen, nato commit (`mcp-server/` brez `.venv`, `.gitignore`).
+  *Stanje:* stdio seja z lažnim ključem opravljena (strežnik `cybermedico`, 3 orodja, vir, `101` → napaka validacije, `list_doctors` → `401` iz backenda). Klic s pravim ključem (4 zdravniki) se preveri v T36, ko Claude Code teče z nastavljenima spremenljivkama.
+- [x] **T34** Končna kontrola (lint, Go testi, Rego testi, pytest), `git grep -F "$CYBERMEDICO_AGENT_API_KEY"` prazen, nato commit (`mcp-server/` brez `.venv`, `.gitignore`).
 
 ## Commit 6 – `chore: register CyberMedico MCP server`
 

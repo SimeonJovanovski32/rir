@@ -2,3 +2,8 @@
 *.exe
 mise.local.toml
 .DS_Store
+
+# MCP server (Python)
+mcp-server/.venv/
+__pycache__/
+.pytest_cache/
