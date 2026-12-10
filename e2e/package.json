@@ -1,0 +1,16 @@
+{
+  "name": "cybermedico-e2e",
+  "private": true,
+  "description": "End-to-end browser tests for CyberMedico (Playwright)",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}
