@@ -1,0 +1,103 @@
+name: Agent Scan
+
+# Scans the coding-agent configuration (MCP servers and skills) with Snyk Agent Scan.
+# Runs only on pull requests into main that touch agent configuration files.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".mcp.json"
+      - ".github/mcp.json"
+      - ".claude/settings.json"
+      - ".claude/skills/**"
+      - "**/SKILL.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: agent-scan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  AGENT_SCAN_VERSION: "0.7.4" # pinned, bump deliberately
+
+jobs:
+  agent-scan:
+    name: agent-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      # MCP servers are NOT started: --dangerously-run-mcp-servers is intentionally omitted
+      # and stdin is closed, so no consent prompt can be answered.
+      - name: Snyk Agent Scan
+        id: scan
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+          NO_COLOR: "1"
+        run: |
+          set +e
+          uvx "snyk-agent-scan@${AGENT_SCAN_VERSION}" --ci .mcp.json .claude/skills \
+            < /dev/null 2>&1 | tee scan-output.raw
+          code=${PIPESTATUS[0]}
+          sed -E 's/\x1B\[[0-9;?]*[A-Za-z]//g' scan-output.raw > scan-output.txt
+          echo "exit_code=${code}" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Comment scan result on PR
+        if: always() && steps.scan.outcome != 'skipped'
+        uses: actions/github-script@v7
+        env:
+          EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- snyk-agent-scan -->';
+            let output = fs.existsSync('scan-output.txt')
+              ? fs.readFileSync('scan-output.txt', 'utf8')
+              : 'No scan output was produced.';
+            const limit = 60000;
+            if (output.length > limit) {
+              output = output.slice(0, limit) + '\n... (truncated, see workflow log)';
+            }
+            const code = process.env.EXIT_CODE || 'unknown';
+            const status = code === '0' ? '✅ passed' : `❌ failed (exit code ${code})`;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              marker,
+              `### Snyk Agent Scan ${process.env.AGENT_SCAN_VERSION}: ${status}`,
+              '',
+              'Scanned: `.mcp.json`, `.claude/skills` (MCP servers not started).',
+              '',
+              '```text',
+              output.replaceAll('```', "'''"),
+              '```',
+              '',
+              `[Workflow run](${runUrl})`,
+            ].join('\n');
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            const existing = comments.find(
+              (c) => c.user?.type === 'Bot' && c.body?.includes(marker),
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+      - name: Fail on findings
+        if: steps.scan.outputs.exit_code != '0'
+        run: |
+          echo "Snyk Agent Scan reported findings or failed (exit code ${{ steps.scan.outputs.exit_code }})."
+          exit 1
