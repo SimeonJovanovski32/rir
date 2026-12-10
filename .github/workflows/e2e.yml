@@ -1,0 +1,175 @@
+# E2E: runs the whole application (PostgreSQL, Mailpit, S3, migrations, seed,
+# server) and drives it with Playwright (e2e/). Uses only the development
+# configuration committed in resources/config – no repository secrets.
+name: E2E
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: e2e-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write # comment with the failed tests on the PR
+
+env:
+  E2E_BASE_URL: http://localhost:8080
+  MAILPIT_URL: http://localhost:8025
+  COMMENT_MARKER: "<!-- cybermedico-e2e-report -->"
+
+jobs:
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      # Same as `mise run docker:up`, without coturn (video relay is not tested).
+      - name: Start PostgreSQL, Mailpit and S3
+        run: docker compose --env-file resources/config/cybermedico/compose.env up --detach --wait db mailpit minio
+
+      - name: Build the application
+        run: go build -o build/cybermedico ./cmd/cybermedico
+
+      # Like `mise run api:run`: on start the server reads
+      # resources/config/cybermedico/compose.env, runs the migrations and the
+      # seed (compose.sql) and starts the River workers.
+      - name: Start the application
+        run: |
+          nohup ./build/cybermedico > app.log 2>&1 &
+          echo $! > app.pid
+
+      - name: Install E2E dependencies
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Wait for the application
+        run: |
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$E2E_BASE_URL/" || true)
+            if [ "$code" = "200" ]; then echo "Application is up"; exit 0; fi
+            if ! kill -0 "$(cat app.pid)" 2>/dev/null; then
+              echo "::error::The application exited"; cat app.log; exit 1
+            fi
+            sleep 2
+          done
+          echo "::error::The application did not answer on $E2E_BASE_URL"
+          cat app.log
+          exit 1
+
+      - name: Type-check the tests
+        working-directory: e2e
+        run: npm run typecheck
+
+      - name: Run Playwright tests
+        id: tests
+        working-directory: e2e
+        run: npx playwright test
+
+      - name: Upload report and videos
+        id: upload
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+            e2e/results.json
+            app.log
+          retention-days: 14
+          if-no-files-found: warn
+
+      # Creates or updates one comment on the PR. On success an earlier failure
+      # comment is updated, so it does not stay stale; no new comment is added.
+      - name: Comment on the pull request
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        env:
+          TESTS_OUTCOME: ${{ steps.tests.outcome }}
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = process.env.COMMENT_MARKER;
+            const failed = [];
+            const flaky = [];
+            let total = 0;
+
+            const walk = (suite, titles) => {
+              const path = suite.title ? [...titles, suite.title] : titles;
+              for (const spec of suite.specs ?? []) {
+                for (const t of spec.tests ?? []) {
+                  total++;
+                  const name = `${spec.file}: ${[...path.slice(1), spec.title].join(' › ')}`;
+                  if (t.status === 'unexpected') failed.push(name);
+                  if (t.status === 'flaky') flaky.push(name);
+                }
+              }
+              for (const child of suite.suites ?? []) walk(child, path);
+            };
+
+            const resultsPath = 'e2e/results.json';
+            const ran = fs.existsSync(resultsPath);
+            if (ran) {
+              for (const suite of JSON.parse(fs.readFileSync(resultsPath, 'utf8')).suites ?? []) walk(suite, []);
+            }
+
+            const outcome = process.env.TESTS_OUTCOME;
+            const passed = ran && outcome === 'success' && failed.length === 0;
+            const artifact = process.env.ARTIFACT_URL;
+            const lines = [marker];
+            if (passed) {
+              lines.push(`### ✅ E2E tests passed`, '', `All ${total} tests passed.`);
+            } else if (!ran || outcome !== 'failure') {
+              lines.push(`### ❌ E2E tests did not run`, '', 'The application or the test setup failed before the tests ran. See the job log.');
+            } else {
+              lines.push(`### ❌ E2E tests failed (${failed.length} of ${total})`, '', ...failed.map((f) => `- \`${f}\``));
+            }
+            if (flaky.length) {
+              lines.push('', '**Passed only on retry:**', ...flaky.map((f) => `- \`${f}\``));
+            }
+            if (!passed && artifact) {
+              lines.push('', `📦 [HTML report, videos and traces (artifact \`e2e-report\`)](${artifact})`);
+            }
+            lines.push('', `[Workflow run](${process.env.RUN_URL}) · commit ${context.payload.pull_request.head.sha.slice(0, 7)}`);
+            const body = lines.join('\n');
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            try {
+              const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
+              const existing = comments.find((c) => c.body?.includes(marker));
+              if (existing) {
+                await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+              } else if (!passed) {
+                await github.rest.issues.createComment({ owner, repo, issue_number, body });
+              }
+            } catch (error) {
+              // Pull requests from forks get a read-only token.
+              core.warning(`Could not comment on the pull request: ${error.message}`);
+            }
+
+      - name: Stop the application
+        if: always()
+        run: |
+          if [ -f app.pid ]; then kill "$(cat app.pid)" 2>/dev/null || true; fi
+          docker compose --env-file resources/config/cybermedico/compose.env down
