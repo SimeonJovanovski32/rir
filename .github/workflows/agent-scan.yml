@@ -1,0 +1,188 @@
+name: Agent Scan
+
+# Scans the coding-agent configuration (MCP servers and skills) with Snyk Agent Scan.
+# Runs only on pull requests into main that touch agent configuration files.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".mcp.json"
+      - ".github/mcp.json"
+      - ".claude/settings.json"
+      - ".claude/skills/**"
+      - "**/SKILL.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - ".github/workflows/agent-scan.yml"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: agent-scan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  AGENT_SCAN_VERSION: "0.7.4" # pinned, bump deliberately
+
+jobs:
+  agent-scan:
+    name: agent-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      # MCP servers are NOT started: --dangerously-run-mcp-servers is intentionally omitted
+      # (and --ci, which requires it, is not used). stdin is closed, so every consent prompt
+      # is declined; such servers are reported as "user_declined" (X009).
+      # Pass/fail is decided by the "Summarize" step below.
+      - name: Snyk Agent Scan
+        id: scan
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+          NO_COLOR: "1"
+        run: |
+          set +e
+          uvx "snyk-agent-scan@${AGENT_SCAN_VERSION}" --json .mcp.json .claude/skills \
+            < /dev/null > scan.json 2> scan-stderr.log
+          code=$?
+          echo "exit_code=${code}" >> "$GITHUB_OUTPUT"
+          cat scan-stderr.log
+          exit 0
+
+      # Counts findings in the JSON and writes summary.md. status=pass only when the scan
+      # ran cleanly and found nothing; errors, empty or invalid JSON all mean fail.
+      - name: Summarize scan result
+        id: summary
+        if: always()
+        env:
+          SCAN_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+
+          exit_code = os.environ.get("SCAN_EXIT_CODE") or "not run"
+          problems, findings, skipped = [], [], []
+          scanned = 0
+
+          def cell(text, limit=300):
+              text = re.sub(r"\s+", " ", str(text)).strip().replace("|", "\\|")
+              return text if len(text) <= limit else text[: limit - 1] + "…"
+
+          def handle_error(component, err):
+              if not err:
+                  return
+              category = err.get("category") or "unknown_error"
+              message = err.get("message") or err.get("exception") or ""
+              if category == "user_declined":
+                  skipped.append(component)
+              else:
+                  problems.append(f"{component}: `{category}` {cell(message)}")
+
+          if exit_code != "0":
+              problems.append(f"snyk-agent-scan exited with code {exit_code}")
+
+          data = None
+          try:
+              with open("scan.json", encoding="utf-8") as f:
+                  data = json.load(f)
+          except FileNotFoundError:
+              problems.append("scan.json was not produced")
+          except (json.JSONDecodeError, UnicodeDecodeError) as e:
+              problems.append(f"scan output is empty or not valid JSON ({cell(e)})")
+
+          if data is not None:
+              paths = data.get("scan_path_responses") if isinstance(data, dict) else None
+              if not isinstance(paths, list) or not paths:
+                  problems.append("JSON has no scan_path_responses")
+                  paths = []
+              for p in paths:
+                  path = p.get("path", "?")
+                  handle_error(f"`{path}`", p.get("error"))
+                  for kind, key in (("MCP server", "server_risks"), ("Skill", "skill_risks")):
+                      for item in p.get(key) or []:
+                          scanned += 1
+                          component = f"{kind} `{item.get('name', '?')}` ({path})"
+                          handle_error(component, item.get("error"))
+                          for risk, value in (item.get("risk_indexes") or {}).items():
+                              if value is None:
+                                  continue
+                              score = value.get("score", "?") if isinstance(value, dict) else "?"
+                              evidence = value.get("evidence", "") if isinstance(value, dict) else value
+                              findings.append((component, risk, f"score {score}: {cell(evidence)}"))
+              if paths and scanned == 0:
+                  problems.append("no MCP servers or skills were found to scan")
+
+          status = "pass" if not problems and not findings else "fail"
+          icon = "✅ passed" if status == "pass" else "❌ failed"
+          lines = [
+              f"### Snyk Agent Scan {os.environ['AGENT_SCAN_VERSION']}: {icon}",
+              "",
+              f"Scanned `.mcp.json` and `.claude/skills` (MCP servers not started). "
+              f"Components: {scanned}, findings: {len(findings)}, scan errors: {len(problems)}.",
+              "",
+          ]
+          if findings:
+              lines += ["| Component | Risk | Description |", "|---|---|---|"]
+              lines += [f"| {c} | `{r}` | {d} |" for c, r, d in findings]
+              lines.append("")
+          if problems:
+              lines += ["**Scan did not complete cleanly:**", ""] + [f"- {p}" for p in problems] + [""]
+          if skipped:
+              lines += ["MCP servers not contacted by design (no `--dangerously-run-mcp-servers`): "
+                        + ", ".join(skipped), ""]
+
+          try:
+              with open("scan-stderr.log", encoding="utf-8", errors="replace") as f:
+                  log = re.sub(r"\x1B\[[0-9;?]*[A-Za-z]", "", f.read()).strip()
+          except FileNotFoundError:
+              log = ""
+          if log:
+              log = log[-15000:].replace("```", "'''")
+              lines += ["<details><summary>Scanner log</summary>", "", "```text", log, "```", "</details>", ""]
+
+          summary = "\n".join(lines)[:60000]
+          with open("summary.md", "w", encoding="utf-8") as f:
+              f.write(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write(summary + "\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"status={status}\n")
+          print(summary)
+          PY
+
+      - name: Comment scan result on PR
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- snyk-agent-scan -->';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const summary = fs.existsSync('summary.md')
+              ? fs.readFileSync('summary.md', 'utf8')
+              : `### Snyk Agent Scan: ❌ failed\n\nNo summary was produced, see the workflow log.`;
+            const body = `${marker}\n${summary}\n\n[Workflow run](${runUrl})`;
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            const existing = comments.find(
+              (c) => c.user?.type === 'Bot' && c.body?.includes(marker),
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+      - name: Fail on findings or scan errors
+        if: always() && steps.summary.outputs.status != 'pass'
+        run: |
+          echo "Snyk Agent Scan: findings or scan errors (status: '${{ steps.summary.outputs.status }}'), see summary."
+          exit 1
