@@ -1,0 +1,85 @@
+# MegaLinter configuration (https://megalinter.io/8/config-file/)
+# Workflow: .github/workflows/megalinter.yml – runs on pull requests to main.
+#
+# Only the linters listed in ENABLE_LINTERS run. Linters in "list_of_files" mode
+# (ESLint, Ruff) only see files changed in the PR (VALIDATE_ALL_CODEBASE: false).
+# Linters in "project" mode always see the whole repository, so they are limited
+# to new code by their own options: golangci-lint (--new-from-merge-base) and
+# Semgrep (--baseline-commit). jscpd and Trivy deliberately check the whole repo
+# (duplication ratio and dependency vulnerabilities are global properties).
+#
+# NOTE: templ files (*.templ, the server-rendered UI) are NOT supported by
+# MegaLinter – no templ linter exists there. They are checked by `templ generate`
+# (syntax) and the generated *_templ.go code is excluded from all linters.
+
+VALIDATE_ALL_CODEBASE: false
+DEFAULT_BRANCH: main
+APPLY_FIXES: none
+DISABLE_ERRORS: false # any failing linter fails the job
+
+ENABLE_LINTERS:
+  - GO_GOLANGCI_LINT # backend (Go)
+  - JAVASCRIPT_ES # frontend (cmd/cybermedico/static/js)
+  - PYTHON_RUFF # mcp-server (Python)
+  - COPYPASTE_JSCPD # duplicated code
+  - REPOSITORY_SEMGREP # security + agent-shortcut rules
+  - REPOSITORY_TRIVY # known vulnerabilities in dependencies
+
+# Generated code, dependencies, virtualenvs, reports, build output and the
+# Semgrep rule fixtures (they contain intentional findings).
+FILTER_REGEX_EXCLUDE: '(^|/)(vendor|node_modules|\.venv|megalinter-reports|build|dist|\.semgrep)/|^cmd/cybermedico/ogen/|_templ\.go$'
+
+# Reporters
+GITHUB_COMMENT_REPORTER: true # summary comment on the PR
+TEXT_REPORTER: true # megalinter-reports/linters_logs/*, uploaded as artifact
+SARIF_REPORTER: false
+FILEIO_REPORTER: false
+EMAIL_REPORTER: false
+FLAVOR_SUGGESTIONS: false
+PRINT_ALPACA: false
+SHOW_ELAPSED_TIME: true
+
+# --- Go: golangci-lint ------------------------------------------------------
+# MegaLinter v8 bundles an older golangci-lint built with a Go version lower
+# than go.mod (1.27), which golangci-lint refuses to run. Install the same
+# version as mise.toml and use it instead. The workflow sets GOTOOLCHAIN=auto
+# so the image's go command fetches the toolchain required by go.mod.
+GO_GOLANGCI_LINT_PRE_COMMANDS:
+  - command: wget -O- -nv https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/install.sh | sh -s -- -b /opt/golangci v2.15.0
+    cwd: root
+    continue_if_failed: false
+GO_GOLANGCI_LINT_CLI_EXECUTABLE: ["/opt/golangci/golangci-lint"]
+# Config: .golangci.yml (shared with ci-cd.yml). Report only issues in code
+# changed since the merge base with main.
+GO_GOLANGCI_LINT_ARGUMENTS: ["--new-from-merge-base=origin/main"]
+
+# --- JavaScript: ESLint -----------------------------------------------------
+# Config: .eslintrc.json (MegaLinter v8 ships ESLint 8 = eslintrc format).
+JAVASCRIPT_ES_FILTER_REGEX_INCLUDE: '^cmd/cybermedico/static/js/'
+
+# --- Python: Ruff -----------------------------------------------------------
+# Config: .ruff.toml
+PYTHON_RUFF_FILTER_REGEX_INCLUDE: '^mcp-server/'
+
+# --- Copy/paste: jscpd ------------------------------------------------------
+# Config: .jscpd.json – fails above 5 % duplicated lines; ignores generated
+# code, vendor/, node_modules/, .venv/, reports and build output.
+
+# --- Semgrep ----------------------------------------------------------------
+# Registry rulesets for our stack + custom rules for agent shortcuts.
+# Ignored paths: .semgrepignore. Only findings that are new compared to main
+# fail the job (existing findings are reported by the baseline run as known).
+REPOSITORY_SEMGREP_RULESETS:
+  - p/golang
+  - p/javascript
+  - p/python
+  - p/secrets
+  - .semgrep/agent-shortcuts.yml
+REPOSITORY_SEMGREP_ARGUMENTS: ["--baseline-commit", "origin/main", "--metrics", "off"]
+
+# --- Trivy ------------------------------------------------------------------
+# Config: trivy.yaml (HIGH/CRITICAL, fixable only). MegaLinter's default
+# "--scanners vuln,misconfig" is replaced by "vuln": this job checks known
+# vulnerabilities in dependencies (go.mod, mcp-server/requirements.txt).
+REPOSITORY_TRIVY_COMMAND_REMOVE_ARGUMENTS: ["--scanners", "vuln,misconfig"]
+REPOSITORY_TRIVY_ARGUMENTS: ["--scanners", "vuln"]

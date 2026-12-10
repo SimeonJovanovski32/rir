@@ -7,3 +7,7 @@ mise.local.toml
 mcp-server/.venv/
 __pycache__/
 .pytest_cache/
+
+# MegaLinter
+megalinter-reports/
+mega-linter.log

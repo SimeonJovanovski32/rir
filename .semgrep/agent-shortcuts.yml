@@ -1,0 +1,156 @@
+# Custom Semgrep rules for shortcuts that coding agents (and people) tend to take:
+# swallowed errors, unfinished implementations and skipped tests.
+# Run locally: semgrep --config .semgrep/agent-shortcuts.yml
+# Test cases with expected matches: .semgrep/tests/ (semgrep --test .semgrep)
+rules:
+  # --- Swallowed errors -------------------------------------------------------
+  - id: go-empty-error-handling
+    languages: [go]
+    severity: ERROR
+    message: >-
+      Error is checked but ignored (empty `if err != nil {}`). Return it wrapped
+      with fmt.Errorf("...: %w", err), log it, or handle it explicitly.
+    pattern-either:
+      - pattern: |
+          if $ERR != nil {
+          }
+      - pattern: |
+          if $X, $ERR := $CALL; $ERR != nil {
+          }
+      - pattern: |
+          if $ERR := $CALL; $ERR != nil {
+          }
+    metadata:
+      category: agent-shortcut
+
+  - id: python-except-pass
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Exception is silently swallowed (`except: pass`). Handle it, log it or let
+      it propagate.
+    pattern-either:
+      - pattern: |
+          try:
+              ...
+          except:
+              pass
+      - pattern: |
+          try:
+              ...
+          except $EXC:
+              pass
+      - pattern: |
+          try:
+              ...
+          except $EXC as $E:
+              pass
+    metadata:
+      category: agent-shortcut
+
+  # --- Unfinished implementations --------------------------------------------
+  - id: go-panic-not-implemented
+    languages: [go]
+    severity: ERROR
+    message: Unfinished implementation (panic "not implemented" / "TODO"). Implement it or return an error.
+    patterns:
+      - pattern-either:
+          - pattern: panic("$MSG")
+          - pattern: panic(fmt.Sprintf("$MSG", ...))
+      - metavariable-regex:
+          metavariable: $MSG
+          regex: (?i)(not\s*implemented|unimplemented|todo|fixme)
+    metadata:
+      category: agent-shortcut
+
+  - id: python-not-implemented
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Unfinished implementation (raise NotImplementedError). Implement it; for
+      abstract methods use abc.abstractmethod.
+    patterns:
+      - pattern-either:
+          - pattern: raise NotImplementedError
+          - pattern: raise NotImplementedError(...)
+      - pattern-not-inside: |
+          @abc.abstractmethod
+          def $F(...):
+              ...
+      - pattern-not-inside: |
+          @abstractmethod
+          def $F(...):
+              ...
+    metadata:
+      category: agent-shortcut
+
+  # --- Skipped / focused tests -----------------------------------------------
+  - id: go-test-skip
+    languages: [go]
+    severity: WARNING
+    message: >-
+      Test is skipped (t.Skip). Fix the test instead of skipping it; if skipping
+      is intended (e.g. testing.Short()), add a `nosemgrep` comment with the reason.
+    paths:
+      include:
+        - "*_test.go"
+    pattern-either:
+      - pattern: $T.Skip(...)
+      - pattern: $T.Skipf(...)
+      - pattern: $T.SkipNow()
+    metadata:
+      category: agent-shortcut
+
+  - id: python-pytest-skip
+    languages: [python]
+    severity: WARNING
+    message: Test is skipped (pytest skip/xfail). Fix the test instead of skipping it.
+    pattern-either:
+      - pattern: |
+          @pytest.mark.skip
+          def $F(...):
+              ...
+      - pattern: |
+          @pytest.mark.skip(...)
+          def $F(...):
+              ...
+      - pattern: |
+          @pytest.mark.skipif(...)
+          def $F(...):
+              ...
+      - pattern: |
+          @pytest.mark.xfail
+          def $F(...):
+              ...
+      - pattern: |
+          @pytest.mark.xfail(...)
+          def $F(...):
+              ...
+      - pattern: pytest.skip(...)
+      - pattern: |
+          @unittest.skip(...)
+          def $F(...):
+              ...
+    metadata:
+      category: agent-shortcut
+
+  - id: js-test-only-or-skip
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Focused or skipped test ($FN.$MOD). `.only` silently disables the other
+      tests and `.skip`/`x*` disables this one; remove it before merging.
+    pattern-either:
+      - patterns:
+          - pattern: $FN.$MOD(...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(test|it|describe|context|suite)$
+          - metavariable-regex:
+              metavariable: $MOD
+              regex: ^(only|skip|todo)$
+      - pattern: xit(...)
+      - pattern: xdescribe(...)
+      - pattern: xtest(...)
+    metadata:
+      category: agent-shortcut

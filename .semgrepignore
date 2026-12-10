@@ -1,0 +1,17 @@
+# Replaces Semgrep's default ignore list, which also skips *_test.go and tests/ –
+# those must stay scanned so the agent-shortcuts rules can catch skipped tests.
+
+# Dependencies and generated code
+vendor/
+node_modules/
+.venv/
+cmd/cybermedico/ogen/
+*_templ.go
+*.min.js
+
+# Build output and reports
+build/
+megalinter-reports/
+
+# Rule test fixtures (contain intentional findings)
+.semgrep/

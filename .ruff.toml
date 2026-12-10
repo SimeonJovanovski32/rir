@@ -1,0 +1,30 @@
+# Ruff config for the Python MCP server (mcp-server/), used by MegaLinter (PYTHON_RUFF).
+target-version = "py313"  # newest version known to ruff 0.11 in MegaLinter v8; code runs on 3.14
+line-length = 120
+extend-exclude = [".venv", "megalinter-reports", ".semgrep"]
+
+[lint]
+select = [
+  "E", "W",  # pycodestyle
+  "F",       # pyflakes: unused imports/variables, undefined names
+  "B",       # flake8-bugbear: likely bugs
+  "BLE",     # blind `except Exception`
+  "C90",     # mccabe complexity
+  "PL",      # pylint: errors and refactor hints
+  "SIM",     # simplifications
+  "UP",      # pyupgrade
+  "RET",     # inconsistent returns
+  "PT",      # pytest style
+  "S110",    # try/except/pass
+  "T20",     # print statements
+]
+ignore = [
+  "PLR2004",  # magic values are fine in tests
+  "E501",     # line length is a formatter concern, not a bug
+]
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pylint]
+max-args = 6

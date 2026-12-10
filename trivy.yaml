@@ -1,0 +1,14 @@
+# Trivy config for MegaLinter (REPOSITORY_TRIVY): known vulnerabilities in
+# backend (go.mod) and Python MCP server (mcp-server/requirements.txt) dependencies.
+# Scanners are set in .mega-linter.yml (MegaLinter passes --scanners on the CLI).
+severity:
+  - HIGH
+  - CRITICAL
+scan:
+  skip-dirs:
+    - vendor            # vendored copies of go.mod deps; go.mod is the source of truth
+    - mcp-server/.venv
+    - node_modules
+    - megalinter-reports
+vulnerability:
+  ignore-unfixed: true  # fail only when an upgrade path exists
