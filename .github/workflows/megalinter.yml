@@ -1,0 +1,49 @@
+# MegaLinter: static analysis of the code changed in a pull request.
+# Configuration: .mega-linter.yml (+ .golangci.yml, .eslintrc.json, .ruff.toml,
+# .jscpd.json, .semgrep/, .semgrepignore, trivy.yaml).
+name: MegaLinter
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: megalinter-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write # GITHUB_COMMENT_REPORTER posts the results on the PR
+
+jobs:
+  megalinter:
+    name: megalinter
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history: needed to diff against main (VALIDATE_ALL_CODEBASE: false),
+          # for golangci-lint --new-from-merge-base and semgrep --baseline-commit.
+          fetch-depth: 0
+
+      - name: MegaLinter
+        id: megalinter
+        # Pinned release (not @latest); bump deliberately.
+        uses: oxsecurity/megalinter@v8.8.0
+        env:
+          VALIDATE_ALL_CODEBASE: false
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_COMMENT_REPORTER: true
+          # Let the image's go command download the toolchain required by go.mod.
+          GOTOOLCHAIN: auto
+
+      # Runs also when MegaLinter failed; the job still fails in that case.
+      - name: Upload MegaLinter reports
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: megalinter-reports
+          path: |
+            megalinter-reports
+            mega-linter.log
+          retention-days: 14
