@@ -1,0 +1,108 @@
+{
+  "root": true,
+  "env": {
+    "browser": true,
+    "es2022": true
+  },
+  "parserOptions": {
+    "ecmaVersion": 2022,
+    "sourceType": "module"
+  },
+  "extends": [
+    "eslint:recommended"
+  ],
+  "rules": {
+    "no-unused-vars": [
+      "error",
+      {
+        "args": "after-used",
+        "argsIgnorePattern": "^_"
+      }
+    ],
+    "no-unreachable": "error",
+    "no-empty": [
+      "error",
+      {
+        "allowEmptyCatch": false
+      }
+    ],
+    "no-console": [
+      "warn",
+      {
+        "allow": [
+          "warn",
+          "error"
+        ]
+      }
+    ],
+    "no-var": "error",
+    "prefer-const": "error",
+    "eqeqeq": [
+      "error",
+      "always"
+    ],
+    "no-shadow": "error",
+    "no-use-before-define": [
+      "error",
+      {
+        "functions": false
+      }
+    ],
+    "no-unused-expressions": "error",
+    "no-return-await": "error",
+    "no-await-in-loop": "warn",
+    "consistent-return": "error",
+    "default-case-last": "error",
+    "complexity": [
+      "error",
+      15
+    ],
+    "max-depth": [
+      "error",
+      4
+    ],
+    "max-params": [
+      "error",
+      4
+    ],
+    "max-lines-per-function": [
+      "error",
+      {
+        "max": 80,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "max-nested-callbacks": [
+      "error",
+      3
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "cmd/cybermedico/static/js/video-call.js"
+      ],
+      "rules": {
+        "complexity": [
+          "error",
+          30
+        ],
+        "max-lines-per-function": [
+          "error",
+          {
+            "max": 90,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ],
+        "no-empty": [
+          "error",
+          {
+            "allowEmptyCatch": true
+          }
+        ]
+      }
+    }
+  ]
+}

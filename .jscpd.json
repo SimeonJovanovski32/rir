@@ -1,0 +1,26 @@
+{
+  "threshold": 5,
+  "minLines": 10,
+  "minTokens": 70,
+  "reporters": [
+    "console",
+    "html"
+  ],
+  "gitignore": true,
+  "ignore": [
+    "**/vendor/**",
+    "**/cmd/cybermedico/ogen/**",
+    "**/*_templ.go",
+    "**/node_modules/**",
+    "**/.venv/**",
+    "**/__pycache__/**",
+    "**/megalinter-reports/**",
+    "**/build/**",
+    "**/dist/**",
+    "**/.semgrep/**",
+    "**/.git/**",
+    "**/go.sum",
+    "**/mise.lock",
+    "**/docs/**"
+  ]
+}
