@@ -54,7 +54,8 @@ test('admin changes a doctor provision and the doctor is notified', async ({ pag
       changed = true;
       await expect(page).toHaveURL(/\/doctors$/);
       await page.reload();
-      await expect(doctorRow(page)).toContainText(`${next} %`);
+      // INTENTIONAL FAILURE (do not merge): checks the E2E failure path in CI.
+      await expect(doctorRow(page)).toContainText("99 %");
     });
 
     await test.step('the doctor is emailed the new provision and reason', async () => {
