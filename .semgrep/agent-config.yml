@@ -1,0 +1,182 @@
+# Semgrep rules for the coding-agent configuration: .mcp.json and .claude/settings.json.
+# Static only: no MCP server is started or contacted.
+# Rules select files by structure ("mcpServers" / "permissions"), not by path, so the
+# single fixture .semgrep/agent-config.json can test all of them.
+# Run locally:
+#   semgrep scan --config .semgrep/agent-config.yml --metrics off .mcp.json .claude/settings.json
+# Tests: semgrep --test .semgrep
+# Runs in .github/workflows/agent-scan.yml; every finding fails the job.
+rules:
+  # --- .mcp.json ---------------------------------------------------------------
+  - id: mcp-http-server-without-auth
+    languages: [json]
+    severity: ERROR
+    message: >-
+      Remote MCP server $NAME (type http/sse) sends no Authorization header. Anyone who can
+      reach the URL can use it, and requests are not tied to a user. Add
+      "headers": {"Authorization": "Bearer ${ENV_VAR}"} with the token from an env variable.
+    patterns:
+      - pattern-inside: '{..., "mcpServers": {...}, ...}'
+      - pattern-either:
+          - pattern: '$NAME: {..., "type": "http", ...}'
+          - pattern: '$NAME: {..., "type": "sse", ...}'
+      - pattern-not: '$NAME: {..., "headers": {..., "Authorization": $AUTH, ...}, ...}'
+    metadata:
+      category: agent-config
+
+  - id: mcp-plain-http-url
+    languages: [json]
+    severity: ERROR
+    message: >-
+      MCP server URL $URL uses plain http://. Tokens and tool traffic travel unencrypted.
+      Use https:// (plain http is only acceptable for localhost).
+    patterns:
+      - pattern-inside: '{..., "mcpServers": {...}, ...}'
+      - pattern: '"url": $URL'
+      - metavariable-regex:
+          metavariable: $URL
+          regex: '^"http://(?!(localhost|127\.0\.0\.1|\[::1\])([:/"]))'
+    metadata:
+      category: agent-config
+
+  - id: mcp-unpinned-package
+    languages: [json]
+    severity: WARNING
+    message: >-
+      MCP server is started from package $PKG via $CMD without a pinned version. Each start can
+      pull a different (possibly compromised) release. Pin it, e.g. "name@1.2.3" or "name==1.2.3".
+    patterns:
+      - pattern-inside: '{..., "mcpServers": {...}, ...}'
+      - pattern-either:
+          - pattern: '{..., "command": $CMD, "args": [$PKG, ...], ...}'
+          - pattern: '{..., "command": $CMD, "args": ["-y", $PKG, ...], ...}'
+          - pattern: '{..., "command": $CMD, "args": ["--yes", $PKG, ...], ...}'
+      - metavariable-regex:
+          metavariable: $CMD
+          regex: '^"(npx|uvx|pipx|bunx|pnpx)"$'
+      # a bare package name (optionally @scope/name) with no @version / ==version
+      - metavariable-regex:
+          metavariable: $PKG
+          regex: '^"(?!-)(@[\w.-]+/)?[\w.-]+"$'
+    metadata:
+      category: agent-config
+
+  # --- .claude/settings.json -----------------------------------------------------
+  - id: settings-bypass-permissions
+    languages: [json]
+    severity: ERROR
+    message: >-
+      "defaultMode": "bypassPermissions" lets the agent run every tool without asking, which
+      overrides the allow/ask lists. Remove it and allow specific commands instead.
+    patterns:
+      - pattern-inside: '{..., "permissions": {...}, ...}'
+      - pattern: '"defaultMode": "bypassPermissions"'
+    metadata:
+      category: agent-config
+
+  - id: settings-overly-broad-allow
+    languages: [json]
+    severity: ERROR
+    message: >-
+      Permission $RULE in "allow" is too broad: it lets the agent run any shell command,
+      interpreter or downloader, or edit any file, without asking. Allow specific commands.
+    patterns:
+      - pattern-inside: '"permissions": {...}'
+      - pattern-inside: '"allow": [...]'
+      - pattern: $RULE
+      - metavariable-regex:
+          metavariable: $RULE
+          regex: '^"(\*|Bash|Bash\(\*\)|Bash\(:?\*\)|Bash\((sh|bash|zsh|eval|python3?|node|curl|wget)(:\*| \*)\)|Edit|Write|MultiEdit|Edit\(\*\*\)|Write\(\*\*\))"$'
+    metadata:
+      category: agent-config
+
+  - id: settings-dangerous-command-allowed
+    languages: [json]
+    severity: ERROR
+    message: >-
+      $RULE is in "allow", so the agent runs it without confirmation. Pushing, merging,
+      force/hard resets, rm -rf and sudo belong in "ask" or "deny" (see AGENTS.md).
+    patterns:
+      - pattern-inside: '"permissions": {...}'
+      - pattern-inside: '"allow": [...]'
+      - pattern: $RULE
+      - metavariable-regex:
+          metavariable: $RULE
+          regex: '^"Bash\((git push|gh pr merge|git reset --hard|rm -rf|sudo)\b'
+    metadata:
+      category: agent-config
+
+  - id: settings-missing-secret-deny
+    languages: [json]
+    severity: ERROR
+    message: >-
+      "permissions.deny" does not block reading secrets. It must contain Read rules for
+      .env files, *.pem and *.key (e.g. "Read(./.env)", "Read(./.env.*)", "Read(**/*.pem)",
+      "Read(**/*.key)").
+    # one branch per secret type; the finding is reported once per "permissions" block
+    pattern-either:
+      - patterns:
+          - pattern: '"permissions": {...}'
+          - pattern-not: '"permissions": {..., "deny": [..., "=~/^Read\(.*\.env/", ...], ...}'
+      - patterns:
+          - pattern: '"permissions": {...}'
+          - pattern-not: '"permissions": {..., "deny": [..., "=~/^Read\(.*\*\.pem\)$/", ...], ...}'
+      - patterns:
+          - pattern: '"permissions": {...}'
+          - pattern-not: '"permissions": {..., "deny": [..., "=~/^Read\(.*\*\.key\)$/", ...], ...}'
+    metadata:
+      category: agent-config
+
+  - id: settings-auto-approve-project-mcp
+    languages: [json]
+    severity: ERROR
+    message: >-
+      "enableAllProjectMcpServers": true approves every MCP server in .mcp.json without asking,
+      including ones added later in a PR. Approve servers individually.
+    patterns:
+      - pattern-inside: '{..., "permissions": {...}, ...}'
+      - pattern: '"enableAllProjectMcpServers": true'
+    metadata:
+      category: agent-config
+
+  # --- both files ----------------------------------------------------------------
+  - id: agent-config-hardcoded-secret
+    languages: [json]
+    severity: ERROR
+    message: >-
+      A secret-like key (key, token, password, ...) has a literal value. Secrets must not be committed: reference an environment
+      variable instead, e.g. "${MY_TOKEN}" or "Bearer ${MY_TOKEN}".
+    patterns:
+      - pattern-either:
+          - pattern-inside: '"env": {...}'
+          - pattern-inside: '"headers": {...}'
+      # metavariable-regex does not work on JSON keys, so the key regex is in the pattern
+      - pattern: '"=~/(?i)(key|token|secret|password|passwd|authorization|auth|credential|cookie)/": $VALUE'
+      # a non-empty literal that does not reference ${...}
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: '^"(?![^"]*\$\{)[^"]+"$'
+    metadata:
+      category: agent-config
+
+  - id: agent-config-known-token-format
+    languages: [json]
+    severity: ERROR
+    message: >-
+      String looks like a real credential (GitHub, Anthropic/OpenAI, AWS, Slack or Snyk
+      style). Remove it, rotate it, and reference an environment variable instead.
+    pattern-regex: '"[^"\n]*(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|snyk_[A-Za-z0-9_-]{20,})[^"\n]*"'
+    paths:
+      exclude: ["*.md"]
+    metadata:
+      category: agent-config
+
+  - id: agent-config-pipe-to-shell
+    languages: [json]
+    severity: ERROR
+    message: >-
+      Command downloads code and runs it directly (curl/wget piped into a shell). Whatever the
+      server returns is executed by the agent. Pin and verify the script, or install a package.
+    pattern-regex: '(curl|wget)\b[^"\n]*\|\s*(sudo\s+)?(ba|z|da)?sh\b'
+    metadata:
+      category: agent-config
