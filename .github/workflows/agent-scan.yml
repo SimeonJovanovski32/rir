@@ -55,6 +55,8 @@ jobs:
 
       # Counts findings in the JSON and writes summary.md. status=pass only when the scan
       # ran cleanly and found nothing; errors, empty or invalid JSON all mean fail.
+      # status=unavailable when the only problem is HTTP 429 from Snyk (X007, quota):
+      # it is reported as a warning in the PR comment and does not fail the job.
       - name: Summarize scan result
         id: summary
         if: always()
@@ -65,22 +67,34 @@ jobs:
           import json, os, re
 
           exit_code = os.environ.get("SCAN_EXIT_CODE") or "not run"
-          problems, findings, skipped = [], [], []
+          problems, findings, skipped, quota = [], [], [], []
           scanned = 0
 
           def cell(text, limit=300):
               text = re.sub(r"\s+", " ", str(text)).strip().replace("|", "\\|")
               return text if len(text) <= limit else text[: limit - 1] + "…"
 
+          # X007 (analysis_error) also covers 401/5xx; only HTTP 429 (Snyk quota) is tolerated.
+          def is_quota_error(err):
+              if err.get("category") != "analysis_error":
+                  return False
+              exception = str(err.get("exception") or "")
+              message = str(err.get("message") or "")
+              return exception.startswith("429") or "Daily usage limit reached" in message
+
           def handle_error(component, err):
               if not err:
-                  return
+                  return False
               category = err.get("category") or "unknown_error"
               message = err.get("message") or err.get("exception") or ""
               if category == "user_declined":
                   skipped.append(component)
+              elif is_quota_error(err):
+                  quota.append(component)
+                  return True
               else:
                   problems.append(f"{component}: `{category}` {cell(message)}")
+              return False
 
           if exit_code != "0":
               problems.append(f"snyk-agent-scan exited with code {exit_code}")
@@ -99,9 +113,12 @@ jobs:
               if not isinstance(paths, list) or not paths:
                   problems.append("JSON has no scan_path_responses")
                   paths = []
+              analyzed_paths = 0
               for p in paths:
                   path = p.get("path", "?")
-                  handle_error(f"`{path}`", p.get("error"))
+                  if handle_error(f"`{path}`", p.get("error")):
+                      continue  # quota hit: nothing was analyzed for this path
+                  analyzed_paths += 1
                   for kind, key in (("MCP server", "server_risks"), ("Skill", "skill_risks")):
                       for item in p.get(key) or []:
                           scanned += 1
@@ -113,11 +130,16 @@ jobs:
                               score = value.get("score", "?") if isinstance(value, dict) else "?"
                               evidence = value.get("evidence", "") if isinstance(value, dict) else value
                               findings.append((component, risk, f"score {score}: {cell(evidence)}"))
-              if paths and scanned == 0:
+              if analyzed_paths and scanned == 0:
                   problems.append("no MCP servers or skills were found to scan")
 
-          status = "pass" if not problems and not findings else "fail"
-          icon = "✅ passed" if status == "pass" else "❌ failed"
+          # findings and other errors still fail; a quota-only run is "unavailable" (job passes)
+          if problems or findings:
+              status, icon = "fail", "❌ failed"
+          elif quota:
+              status, icon = "unavailable", "⚠️ scan unavailable (Snyk quota)"
+          else:
+              status, icon = "pass", "✅ passed"
           lines = [
               f"### Snyk Agent Scan {os.environ['AGENT_SCAN_VERSION']}: {icon}",
               "",
@@ -129,6 +151,11 @@ jobs:
               lines += ["| Component | Risk | Description |", "|---|---|---|"]
               lines += [f"| {c} | `{r}` | {d} |" for c, r, d in findings]
               lines.append("")
+          if quota:
+              lines += ["> [!WARNING]",
+                        "> **Scan unavailable (Snyk quota):** the Snyk analysis API returned HTTP 429 "
+                        "(X007), so these were not analyzed: " + ", ".join(quota) + ". "
+                        "This does not fail the job; it is not a security result.", ""]
           if problems:
               lines += ["**Scan did not complete cleanly:**", ""] + [f"- {p}" for p in problems] + [""]
           if skipped:
@@ -182,7 +209,9 @@ jobs:
             }
 
       - name: Fail on findings or scan errors
-        if: always() && steps.summary.outputs.status != 'pass'
+        if: >-
+          always() && steps.summary.outputs.status != 'pass'
+          && steps.summary.outputs.status != 'unavailable'
         run: |
           echo "Snyk Agent Scan: findings or scan errors (status: '${{ steps.summary.outputs.status }}'), see summary."
           exit 1
