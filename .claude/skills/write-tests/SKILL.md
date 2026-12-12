@@ -1,6 +1,7 @@
 ---
 name: write-tests
 description: Uporabi, ko pišeš ali dopolnjuješ teste v CyberMedico – Go enotske teste, Rego teste avtorizacijskih pravil ali Hurl HTTP teste. Opisuje konvencije projekta, kam gre kateri test in kako ga zagnati.
+license: Proprietary
 ---
 
 # Pisanje testov po konvencijah projekta

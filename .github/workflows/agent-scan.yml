@@ -1,0 +1,377 @@
+name: Agent Scan
+
+# Scans the coding-agent configuration (MCP servers, skills, Claude Code settings) with
+# three tools and posts their results in ONE pull-request comment:
+#   - Snyk Agent Scan     .mcp.json + .claude/skills (needs Snyk quota; HTTP 429 is only a warning)
+#   - Cisco skill-scanner .claude/skills, offline analyzers only (no API keys, no LLM)
+#   - Semgrep             .mcp.json, .claude/settings.json with .semgrep/agent-config.yml
+# No MCP server is ever started or contacted.
+# Runs only on pull requests into main that touch agent configuration files.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".mcp.json"
+      - ".github/mcp.json"
+      - ".claude/settings.json"
+      - ".claude/skills/**"
+      - "**/SKILL.md"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - ".semgrep/agent-config.*"
+      - ".github/workflows/agent-scan.yml"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: agent-scan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# All tool versions are pinned; bump deliberately.
+env:
+  AGENT_SCAN_VERSION: "0.7.4"
+  SKILL_SCANNER_VERSION: "2.3.2"
+  SEMGREP_VERSION: "1.189.0"
+
+jobs:
+  agent-scan:
+    name: agent-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      # The three scan steps only record exit codes and never fail on their own;
+      # pass/fail is decided by the "Summarize" step below.
+
+      # MCP servers are NOT started: --dangerously-run-mcp-servers is intentionally omitted
+      # (and --ci, which requires it, is not used). stdin is closed, so every consent prompt
+      # is declined; such servers are reported as "user_declined" (X009).
+      - name: Snyk Agent Scan
+        id: snyk
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+          NO_COLOR: "1"
+        run: |
+          set +e
+          uvx "snyk-agent-scan@${AGENT_SCAN_VERSION}" --json .mcp.json .claude/skills \
+            < /dev/null > snyk.json 2> snyk-stderr.log
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          cat snyk-stderr.log
+          exit 0
+
+      # Offline analyzers only: static (YAML + YARA), bytecode, pipeline, behavioral, trigger.
+      # No --use-llm / --use-virustotal / --use-aidefense / --use-osv, so no key or network
+      # service is used. Fails from severity MEDIUM up.
+      - name: Skill Scanner
+        id: skills
+        env:
+          NO_COLOR: "1"
+        run: |
+          set +e
+          uvx --from "cisco-ai-skill-scanner==${SKILL_SCANNER_VERSION}" skill-scanner \
+            scan-all .claude/skills --recursive --use-behavioral --use-trigger \
+            --fail-on-severity medium --format json --output-json skill-scan.json \
+            < /dev/null > skill-scan-stdout.log 2> skill-scan-stderr.log
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          cat skill-scan-stderr.log
+          exit 0
+
+      # First self-tests the rules against their fixture, then scans the config files.
+      # Every finding fails (see .semgrep/agent-config.yml).
+      - name: Semgrep agent-config rules
+        id: semgrep
+        run: |
+          set +e
+          uvx "semgrep==${SEMGREP_VERSION}" --test --metrics off \
+            --config .semgrep/agent-config.yml .semgrep/agent-config.json > semgrep-test.log 2>&1
+          echo "test_exit_code=$?" >> "$GITHUB_OUTPUT"
+          targets=()
+          for f in .mcp.json .github/mcp.json .claude/settings.json; do
+            [ -f "$f" ] && targets+=("$f")
+          done
+          echo "targets=${targets[*]}" >> "$GITHUB_OUTPUT"
+          if [ "${#targets[@]}" -gt 0 ]; then
+            uvx "semgrep==${SEMGREP_VERSION}" scan --metrics off --disable-version-check \
+              --config .semgrep/agent-config.yml --json --output semgrep.json \
+              "${targets[@]}" 2> semgrep-stderr.log
+            echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+          else
+            echo "exit_code=skipped" >> "$GITHUB_OUTPUT"
+          fi
+          cat semgrep-test.log
+          exit 0
+
+      # Builds summary.md (one section per tool) and sets status=pass|fail.
+      # A tool fails on findings, errors, missing or invalid output. The only tolerated
+      # problem is HTTP 429 from Snyk (X007, no quota): a warning, not a failure.
+      - name: Summarize scan results
+        id: summary
+        if: always()
+        env:
+          SNYK_EXIT_CODE: ${{ steps.snyk.outputs.exit_code }}
+          SKILLS_EXIT_CODE: ${{ steps.skills.outputs.exit_code }}
+          SEMGREP_EXIT_CODE: ${{ steps.semgrep.outputs.exit_code }}
+          SEMGREP_TEST_EXIT_CODE: ${{ steps.semgrep.outputs.test_exit_code }}
+          SEMGREP_TARGETS: ${{ steps.semgrep.outputs.targets }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+
+          # Scanner descriptions may quote the secret they found: mask known token formats
+          # before anything goes into the PR comment.
+          TOKEN_RE = re.compile(
+              r"(ghp_|gho_|ghs_|ghu_|github_pat_|sk-ant-|sk-|AKIA|ASIA|xox[baprs]-|snyk_|glpat-)"
+              r"[A-Za-z0-9_\-]{8,}")
+
+          def redact(text):
+              return TOKEN_RE.sub(lambda m: m.group(1) + "****", str(text))
+
+          def cell(text, limit=300):
+              text = re.sub(r"\s+", " ", redact(text)).strip().replace("|", "\\|")
+              return text if len(text) <= limit else text[: limit - 1] + "…"
+
+          def load_json(path, problems):
+              try:
+                  with open(path, encoding="utf-8") as f:
+                      return json.load(f)
+              except FileNotFoundError:
+                  problems.append(f"`{path}` was not produced")
+              except (json.JSONDecodeError, UnicodeDecodeError) as e:
+                  problems.append(f"`{path}` is empty or not valid JSON ({cell(e)})")
+              return None
+
+          def log_block(title, *paths):
+              text = ""
+              for path in paths:
+                  try:
+                      with open(path, encoding="utf-8", errors="replace") as f:
+                          text += f.read()
+                  except FileNotFoundError:
+                      pass
+              text = redact(re.sub(r"\x1B\[[0-9;?]*[A-Za-z]", "", text)).strip()
+              if not text:
+                  return []
+              text = text[-8000:].replace("```", "'''")
+              return [f"<details><summary>{title}</summary>", "", "```text", text, "```",
+                      "</details>", ""]
+
+          def code_problem(tool, env, ok=("0",)):
+              code = os.environ.get(env) or "not run"
+              return None if code in ok else f"{tool} exited with code {code}"
+
+          # ---- Snyk Agent Scan -------------------------------------------------------
+          def snyk():
+              problems, findings, skipped, quota = [], [], [], []
+              scanned = analyzed_paths = 0
+
+              # X007 (analysis_error) also covers 401/5xx; only HTTP 429 (quota) is tolerated.
+              def is_quota_error(err):
+                  if err.get("category") != "analysis_error":
+                      return False
+                  return (str(err.get("exception") or "").startswith("429")
+                          or "Daily usage limit reached" in str(err.get("message") or ""))
+
+              def handle_error(component, err):
+                  if not err:
+                      return False
+                  category = err.get("category") or "unknown_error"
+                  if category == "user_declined":
+                      skipped.append(component)
+                  elif is_quota_error(err):
+                      quota.append(component)
+                      return True
+                  else:
+                      message = err.get("message") or err.get("exception") or ""
+                      problems.append(f"{component}: `{category}` {cell(message)}")
+                  return False
+
+              if p := code_problem("snyk-agent-scan", "SNYK_EXIT_CODE"):
+                  problems.append(p)
+              data = load_json("snyk.json", problems)
+              if data is not None:
+                  paths = data.get("scan_path_responses") if isinstance(data, dict) else None
+                  if not isinstance(paths, list) or not paths:
+                      problems.append("JSON has no scan_path_responses")
+                      paths = []
+                  for p in paths:
+                      path = p.get("path", "?")
+                      if handle_error(f"`{path}`", p.get("error")):
+                          continue  # quota hit: nothing was analyzed for this path
+                      analyzed_paths += 1
+                      for kind, key in (("MCP server", "server_risks"), ("Skill", "skill_risks")):
+                          for item in p.get(key) or []:
+                              scanned += 1
+                              component = f"{kind} `{item.get('name', '?')}` ({path})"
+                              handle_error(component, item.get("error"))
+                              for risk, value in (item.get("risk_indexes") or {}).items():
+                                  if value is None:
+                                      continue
+                                  is_dict = isinstance(value, dict)
+                                  score = value.get("score", "?") if is_dict else "?"
+                                  evidence = value.get("evidence", "") if is_dict else value
+                                  findings.append((component, f"`{risk}`",
+                                                   f"score {score}: {cell(evidence)}"))
+                  if analyzed_paths and scanned == 0:
+                      problems.append("no MCP servers or skills were found to scan")
+
+              if problems or findings:
+                  status, result = "fail", "❌ failed"
+              elif quota:
+                  status, result = "pass", "⚠️ unavailable (Snyk quota)"
+              else:
+                  status, result = "pass", "✅ passed"
+              lines = [f"#### Snyk Agent Scan {os.environ['AGENT_SCAN_VERSION']}: {result}", "",
+                       f"`.mcp.json` and `.claude/skills`, MCP servers not started. "
+                       f"Components: {scanned}, findings: {len(findings)}, "
+                       f"scan errors: {len(problems)}.", ""]
+              if quota:
+                  lines += ["> [!WARNING]",
+                            "> **Scan unavailable (Snyk quota):** the Snyk analysis API returned "
+                            "HTTP 429 (X007), so these were not analyzed: " + ", ".join(quota)
+                            + ". This does not fail the job; it is not a security result.", ""]
+              if skipped:
+                  lines += ["MCP servers not contacted by design (no `--dangerously-run-mcp-servers`): "
+                            + ", ".join(skipped), ""]
+              return status, result, len(findings), findings, problems, lines + \
+                  log_block("Snyk log", "snyk-stderr.log")
+
+          # ---- Cisco skill-scanner -----------------------------------------------------
+          FAILING = {"CRITICAL", "HIGH", "MEDIUM"}
+
+          def skill_scanner():
+              problems, findings, failing = [], [], 0
+              scanned = 0
+              # 1 is the expected exit code when findings >= MEDIUM exist
+              if p := code_problem("skill-scanner", "SKILLS_EXIT_CODE", ok=("0", "1")):
+                  problems.append(p)
+              data = load_json("skill-scan.json", problems)
+              if data is not None:
+                  results = data.get("results") if isinstance(data, dict) else None
+                  if not isinstance(results, list):
+                      problems.append("JSON has no results")
+                      results = []
+                  scanned = len(results)
+                  if scanned == 0:
+                      problems.append("no skills were found to scan")
+                  for r in results:
+                      name = r.get("skill_name", "?")
+                      for f in r.get("findings") or []:
+                          sev = str(f.get("severity", "?")).upper()
+                          failing += sev in FAILING
+                          where = str(f.get("file_path") or "?")
+                          if f.get("line_number") not in (None, "", "None"):
+                              where += f":{f.get('line_number')}"
+                          findings.append((f"Skill `{name}` ({cell(where, 80)})",
+                                           f"{sev} `{f.get('rule_id', '?')}`",
+                                           f"{cell(f.get('title', ''), 120)}: "
+                                           f"{cell(f.get('description', ''), 200)}"))
+                  if os.environ.get("SKILLS_EXIT_CODE") == "1" and not failing:
+                      problems.append("skill-scanner exited with code 1 without MEDIUM+ findings")
+
+              status = "fail" if problems or failing else "pass"
+              result = "❌ failed" if status == "fail" else "✅ passed"
+              lines = [f"#### Skill Scanner {os.environ['SKILL_SCANNER_VERSION']}: {result}", "",
+                       "`.claude/skills`, offline analyzers only (static/YARA, pipeline, "
+                       f"behavioral, trigger). Skills: {scanned}, findings: {len(findings)} "
+                       f"(MEDIUM or higher: {failing}), scan errors: {len(problems)}.", ""]
+              return status, result, len(findings), findings, problems, lines + \
+                  log_block("Skill Scanner log", "skill-scan-stderr.log")
+
+          # ---- Semgrep -----------------------------------------------------------------
+          def semgrep():
+              problems, findings = [], []
+              targets = (os.environ.get("SEMGREP_TARGETS") or "").split()
+              if p := code_problem("semgrep --test (rule self-test)", "SEMGREP_TEST_EXIT_CODE"):
+                  problems.append(p)
+              if os.environ.get("SEMGREP_EXIT_CODE") != "skipped":
+                  if p := code_problem("semgrep", "SEMGREP_EXIT_CODE"):
+                      problems.append(p)
+                  data = load_json("semgrep.json", problems)
+                  if data is not None:
+                      for e in data.get("errors") or []:
+                          problems.append(f"semgrep error: {cell(e.get('message', e))}")
+                      for r in data.get("results") or []:
+                          rule = r.get("check_id", "?").rsplit(".", 1)[-1]
+                          where = f"{r.get('path', '?')}:{r.get('start', {}).get('line', '?')}"
+                          # message only, never the matched lines (they may contain a secret)
+                          findings.append((f"`{where}`", f"`{rule}`",
+                                           cell(r.get("extra", {}).get("message", ""))))
+
+              status = "fail" if problems or findings else "pass"
+              result = "❌ failed" if status == "fail" else "✅ passed"
+              scope = ", ".join(f"`{t}`" for t in targets) or "no config files present"
+              lines = [f"#### Semgrep {os.environ['SEMGREP_VERSION']} "
+                       f"(`.semgrep/agent-config.yml`): {result}", "",
+                       f"Scanned: {scope}. Findings: {len(findings)}, "
+                       f"scan errors: {len(problems)}.", ""]
+              return status, result, len(findings), findings, problems, lines + \
+                  log_block("Semgrep log", "semgrep-test.log", "semgrep-stderr.log")
+
+          tools = [("Snyk Agent Scan", snyk()), ("Skill Scanner", skill_scanner()),
+                   ("Semgrep", semgrep())]
+          overall = "fail" if any(t[1][0] == "fail" for t in tools) else "pass"
+          icon = "❌ failed" if overall == "fail" else "✅ passed"
+
+          lines = [f"### Agent configuration scan: {icon}", "",
+                   "| Tool | Result | Findings | Scan errors |", "|---|---|---|---|"]
+          for name, (_, result, count, _, problems, _) in tools:
+              lines.append(f"| {name} | {result} | {count} | {len(problems)} |")
+          lines.append("")
+          for name, (_, _, _, findings, problems, section) in tools:
+              lines += section[:4]
+              if findings:
+                  lines += ["| Component | Rule | Description |", "|---|---|---|"]
+                  lines += [f"| {c} | {r} | {d} |" for c, r, d in findings]
+                  lines.append("")
+              if problems:
+                  lines += ["**Did not complete cleanly:**", ""] + [f"- {p}" for p in problems] + [""]
+              lines += section[4:]
+
+          summary = "\n".join(lines)[:60000]
+          with open("summary.md", "w", encoding="utf-8") as f:
+              f.write(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write(summary + "\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"status={overall}\n")
+          print(summary)
+          PY
+
+      - name: Comment scan results on PR
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- agent-scan -->';
+            const oldMarker = '<!-- snyk-agent-scan -->'; // comment from before the merge of tools
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const summary = fs.existsSync('summary.md')
+              ? fs.readFileSync('summary.md', 'utf8')
+              : `### Agent configuration scan: ❌ failed\n\nNo summary was produced, see the workflow log.`;
+            const body = `${marker}\n${summary}\n\n[Workflow run](${runUrl})`;
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            const existing = comments.find(
+              (c) => c.user?.type === 'Bot'
+                && (c.body?.includes(marker) || c.body?.includes(oldMarker)),
+            );
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+      - name: Fail on findings or scan errors
+        if: always() && steps.summary.outputs.status != 'pass'
+        run: |
+          echo "Agent configuration scan: findings or scan errors (status: '${{ steps.summary.outputs.status }}'), see summary."
+          exit 1
