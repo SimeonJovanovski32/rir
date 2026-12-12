@@ -1,6 +1,7 @@
 ---
 name: preveri-skladnost
 description: Preveri, ali so spremembe iz pull requesta (ali veje) skladne s specifikacijami v docs/specs/ in z ADR-ji v docs/adr/. Uporabi, ko uporabnik prosi za pregled skladnosti, pregled PR-ja glede na specifikacije ali ADR-je, ali po združitvi PR-ja v main.
+license: Proprietary
 ---
 
 # Preverjanje skladnosti s specifikacijami in ADR-ji

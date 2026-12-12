@@ -1,6 +1,7 @@
 ---
 name: add-http-endpoint
 description: Uporabi, ko dodajaš novo HTTP pot, stran ali Datastar končno točko v CyberMedico (npr. nova stran za zdravnika ali administratorja, nov obrazec, nov gumb, ki kliče strežnik). Vodi skozi openapi.yml, generiranje ogen, handler, templ stran, Rego pravilo in teste.
+license: Proprietary
 ---
 
 # Dodajanje nove HTTP končne točke
